@@ -1,0 +1,169 @@
+// Hallow Switch - Settings: the hotkey, "Replace Alt+Tab" (opt-in, with why it's off by default), the list, the look, about.
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace HallowSwitch
+{
+    public class SettingsWindow : Window
+    {
+        readonly Controller c;
+        readonly StackPanel page = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+        bool recording; TextBlock recordText;
+        public bool ForReal = true;   // --snap closes it for good
+
+        public SettingsWindow(Controller controller)
+        {
+            c = controller;
+            Title = "Hallow Switch - Settings"; Width = 760; Height = 820; MinWidth = 560; MinHeight = 400;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Ui.Prepare(this);
+            Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = page };
+            PreviewKeyDown += OnRecordKey;
+            Closing += (s, e) => { if (recording) StopRecording(null); };
+            Build();
+        }
+        public void Rebuild() { Ui.Prepare(this); Build(); }
+
+        public void Build()
+        {
+            page.Children.Clear();
+            var s = c.S;
+            // ---- header
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            var logo = Icons.Make("window-restore", 26, Accent.Brush); logo.Margin = new Thickness(0, 0, 12, 0); logo.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(logo);
+            var ht = new StackPanel();
+            ht.Children.Add(new TextBlock { Text = "Hallow Switch", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") });
+            ht.Children.Add(Ui.Small("A better Alt+Tab: live thumbnails, type to search, most recently used first. " + c.WindowCount + " windows open now" + (c.MonitorCount > 1 ? " on " + c.MonitorCount + " displays." : ".")));
+            head.Children.Add(ht);
+            page.Children.Add(head);
+
+            // ---- the hotkey
+            var hk = new StackPanel();
+            hk.Children.Add(Ui.Label("OPEN THE SWITCHER"));
+            var keyLine = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var keyChip = new Border { Background = Ui.Res("PanelHi"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 12, 6), VerticalAlignment = VerticalAlignment.Center };
+            recordText = new TextBlock { Text = string.IsNullOrEmpty(c.HotkeyActive) ? "No hotkey" : c.HotkeyActive, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") };
+            keyChip.Child = recordText;
+            keyLine.Children.Add(keyChip);
+            var btns = new WrapPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var pick = Ui.Btn("Pick a key...", "Then press the keys you want", StartRecording); pick.Margin = new Thickness(0, 0, 6, 0);
+            var def = Ui.Btn("Use the default", "Alt+` (the key under Esc)", () => { c.SetHotkey(null); Build(); }); def.Margin = new Thickness(0, 0, 6, 0);
+            var none = Ui.Btn("No hotkey", "Only the tray icon / Alt+Tab (if replaced) open the switcher", () => { c.SetHotkey(""); Build(); });
+            btns.Children.Add(pick); btns.Children.Add(def); btns.Children.Add(none);
+            keyLine.Children.Add(btns);
+            hk.Children.Add(keyLine);
+            if (c.HotkeyProblem != null) hk.Children.Add(Warn(c.HotkeyProblem));
+            hk.Children.Add(Ui.Small("The default is Alt+` - the key under Esc. Windows doesn't use it, and neither do the other Hallow apps (Find has Alt+Space, Capture Ctrl+PrtSc, Mixer Ctrl+Alt+PageUp / PageDown / M). Tap it to open the switcher and type to search; or hold Alt, tap ` to move along, and let go of Alt to switch."));
+            hk.Children.Add(Ui.Switch("Let go of Alt to switch (after tapping the hotkey more than once)", s.ReleaseToSwitch, v => { s.ReleaseToSwitch = v; c.SettingChanged(); }));
+            page.Children.Add(Ui.Card(hk));
+
+            // ---- Replace Alt+Tab
+            var at = new StackPanel();
+            at.Children.Add(Ui.Label("REPLACE ALT+TAB"));
+            at.Children.Add(Ui.Switch("Use Hallow Switch for Alt+Tab (when no game is in front)", s.ReplaceAltTab, v => { c.SetReplaceAltTab(v); Build(); }));
+            var st = c.HookState();
+            var stLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(52, 0, 0, 8) };
+            var dot = Icons.Make(st[0], 12, st[0] == "check" ? Pal.B("#6ED28C") : st[0] == "pause" ? Pal.B("#E0A030") : Ui.Res("Muted")); dot.Margin = new Thickness(0, 0, 7, 0); dot.VerticalAlignment = VerticalAlignment.Center;
+            stLine.Children.Add(dot); stLine.Children.Add(new TextBlock { Text = st[1], FontSize = 11.5, Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap, MaxWidth = 600 });
+            at.Children.Add(stLine);
+            var why = new Border { Background = Ui.Res("Bg"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 12) };
+            var wsp = new StackPanel();
+            var wh = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            var shield = Icons.Make("shield-halved", 13, Accent.Brush); shield.Margin = new Thickness(0, 0, 8, 0); shield.VerticalAlignment = VerticalAlignment.Center;
+            wh.Children.Add(shield); wh.Children.Add(new TextBlock { Text = "Why this is off by default", FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text"), FontSize = 12.5 });
+            wsp.Children.Add(wh);
+            foreach (var line in new[] {
+                "Taking Alt+Tab needs a low-level keyboard hook: a small piece of code Windows runs for every key you press. Hallow Switch only looks at Alt, Tab and the keys you use while the switcher is open - it never records, saves or sends a key.",
+                "Games: anti-cheat systems (Easy Anti-Cheat, BattlEye, Vanguard, FACEIT and others) watch for keyboard hooks, and a game in exclusive full screen can stutter or minimize when a window pops up over it. So Alt+Tab is left to Windows whenever a game or anything full screen is in front, and while a game runs next to an anti-cheat process the hook is removed completely.",
+                "Safety: if the switcher doesn't appear within half a second, the key goes on to Windows and its own Alt+Tab opens. After three failures in a row the hook switches itself off until Hallow Switch restarts.",
+                "Without this, Alt+Tab stays Windows' own and the hotkey above opens Hallow Switch - nothing is hooked at all." })
+                wsp.Children.Add(new TextBlock { Text = "•  " + line, TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Ui.Res("Muted"), Margin = new Thickness(0, 2, 0, 3) });
+            why.Child = wsp;
+            at.Children.Add(why);
+            page.Children.Add(Ui.Card(at));
+
+            // ---- the list
+            var li = new StackPanel();
+            li.Children.Add(Ui.Label("THE LIST"));
+            li.Children.Add(Ui.Switch("Live thumbnails (drawn by Windows' compositor - no screenshots)", s.Thumbnails, v => { s.Thumbnails = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Group by monitor", s.GroupByMonitor, v => { s.GroupByMonitor = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Show minimized windows", s.ShowMinimized, v => { s.ShowMinimized = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Show windows on other virtual desktops", s.AllDesktops, v => { s.AllDesktops = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Ask before closing a game with Delete", s.AskBeforeClosingGames, v => { s.AskBeforeClosingGames = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
+            page.Children.Add(Ui.Card(li));
+
+            // ---- look
+            var lk = new StackPanel();
+            lk.Children.Add(Ui.Label("LOOK"));
+            var combo = new ComboBox { Style = Ui.St("Combo"), Width = 260, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var o in new[] { "Follow the Hallow family", "Light", "Dark" }) combo.Items.Add(o);
+            combo.SelectedIndex = s.Look == Look.Light ? 1 : s.Look == Look.Dark ? 2 : 0;
+            combo.SelectionChanged += (o, e) => { s.Look = combo.SelectedIndex == 1 ? Look.Light : combo.SelectedIndex == 2 ? Look.Dark : Look.Follow; s.Save(); c.ApplyLook(true); };
+            lk.Children.Add(combo);
+            lk.Children.Add(Ui.Switch("Use the Hallow accent colour (from Hallow Toolkit)", s.UseHallowAccent, v => { s.UseHallowAccent = v; s.Save(); c.ApplyLook(true); }));
+            lk.Children.Add(Ui.Switch("Use Hallow Hub's one tray icon when Hub runs", s.UseHallowIcon, v => { s.UseHallowIcon = v; c.SettingChanged(); }));
+            page.Children.Add(Ui.Card(lk));
+
+            // ---- about
+            var ab = new StackPanel();
+            ab.Children.Add(Ui.Label("ABOUT"));
+            ab.Children.Add(new TextBlock { Text = "Hallow Switch " + Program.Version, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") });
+            ab.Children.Add(Ui.Small("Window titles never leave Hallow Switch: they're not saved, not in status.json and not over the family pipe. Runs as you - no admin, no driver, no service."));
+            if (!string.IsNullOrEmpty(c.UpdateText)) ab.Children.Add(Ui.Small(c.UpdateText));
+            var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var upd = c.HasUpdate ? Ui.Btn("Update now", null, () => c.InstallUpdate(this)) : Ui.Btn("Check for updates", null, () => { c.CheckForUpdate(true); Build(); });
+            if (c.HasUpdate) upd.Style = Ui.St("Accent");
+            upd.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(upd);
+            var cr = Ui.Btn("Crash reports", "Saved on this PC only - never sent", () => c.OpenFolder(Crash.Dir)); cr.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(cr);
+            row.Children.Add(Ui.Btn("Quit", "Close Hallow Switch (and remove the Alt+Tab hook)", c.Quit));
+            ab.Children.Add(row);
+            page.Children.Add(Ui.Card(ab));
+        }
+
+        static FrameworkElement Warn(string text)
+        {
+            var sp = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var ic = Icons.Make("triangle-exclamation", 13, Pal.B("#E0A030")); ic.Margin = new Thickness(0, 1, 8, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+            sp.Children.Add(ic); sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Pal.B("#FFB060") });
+            return sp;
+        }
+
+        // ---- the key recorder (the current hotkey is let go while recording, so pressing it records instead of opening)
+        void StartRecording()
+        {
+            recording = true; c.SuspendHotkey();
+            recordText.Text = "Press the keys...";
+        }
+        void StopRecording(string key)
+        {
+            recording = false;
+            if (key != null) c.SetHotkey(key); else c.ApplyHotkey();
+            Build();
+        }
+        void OnRecordKey(object sender, KeyEventArgs e)
+        {
+            if (!recording) return;
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None) { StopRecording(null); return; }
+            var hk = Hotkey.FromKey(key, Keyboard.Modifiers);
+            if (hk.IsNone) return;   // a modifier on its own: wait for the key
+            var why = Hotkeys.Refuse(hk);
+            if (why != null) { recordText.Text = why; return; }
+            StopRecording(hk.ToString());
+            var clash = Hotkeys.FamilyClash(hk.ToString());
+            if (clash != null) page.Children.Insert(1, Warn(clash + " - both apps will fight over it."));
+        }
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (ForReal && !Snap.On) { e.Cancel = true; Hide(); }   // kept for the next open
+            base.OnClosing(e);
+        }
+        public void CloseForReal() { ForReal = false; Close(); }
+    }
+}

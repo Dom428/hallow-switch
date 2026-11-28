@@ -1,0 +1,8 @@
+# build output
+HallowSwitch.exe
+HallowSwitch.exe.config
+tests/SwitchTests.exe
+tests/SwitchTests.exe.config
+snaps/
+package/HallowSwitch.exe
+package/HallowSwitch.exe.config

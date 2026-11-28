@@ -1,0 +1,30 @@
+HALLOW SWITCH 1.0 - a better Alt+Tab for Windows 11
+
+HOW TO INSTALL
+1. Right-click the zip > Properties > tick "Unblock" > OK
+2. Right-click the zip > Extract All
+3. Double-click INSTALL.bat (no admin needed)
+
+SWITCHING
+- Press Alt+` (the key under Esc) anywhere, or click the tray icon. If another app already holds Alt+`, Ctrl+Alt+` is
+  used instead and Settings says so. Pick your own key in Settings.
+- Every open app window, most recently used first, with a live thumbnail (drawn by Windows - no screenshots), its icon
+  and title. Type to search titles and app names (fuzzy: "inbx" finds Inbox).
+- Arrows / Tab move, Enter switches, Ctrl+1..9 switches to that one, Delete closes the window (asks first for a game),
+  Esc closes the switcher. Click to switch, middle-click to close.
+- Quick switching: hold Alt, tap ` to move along, let go of Alt to switch.
+- Settings: group by monitor, show / hide minimized windows, windows on other virtual desktops, thumbnails on / off.
+
+REPLACE ALT+TAB (off by default)
+- Settings > Replace Alt+Tab makes Alt+Tab open Hallow Switch. It needs a low-level keyboard hook, which is why it's
+  opt-in: it only looks at Alt, Tab and the keys you use while the switcher is open, never records a key, and leaves
+  Alt+Tab to Windows whenever a game or anything full screen is in front. While a game runs next to anti-cheat
+  (Easy Anti-Cheat, BattlEye, Vanguard, FACEIT...) the hook is removed completely. If the switcher ever fails to appear,
+  Windows' own Alt+Tab opens instead; after three failures in a row it switches itself off until the next start.
+
+PRIVACY
+- Window titles never leave Hallow Switch: not saved, not in status.json, not over the Hallow family pipe.
+- Crash reports stay on this PC (Settings > About > Crash reports) with your user folder scrubbed out.
+
+UNINSTALL
+- Windows Settings > Apps > Hallow Switch > Uninstall.
