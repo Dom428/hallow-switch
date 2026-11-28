@@ -187,7 +187,7 @@ namespace HallowSwitch
                 RenderOptions.SetBitmapScalingMode(iconEl, BitmapScalingMode.HighQuality);
                 t.Title = new TextBlock { Text = w.Title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Res("Text"), ToolTip = w.Title + (string.IsNullOrEmpty(w.AppName) || w.AppName == w.Title ? "" : "\n" + w.AppName) };
                 t.Number = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.Res("Muted") };
-                t.Badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(6, 0, 0, 0), BorderThickness = new Thickness(1), BorderBrush = Ui.Res("Line"), VerticalAlignment = VerticalAlignment.Center, Child = t.Number };
+                t.Badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(6, 0, 0, 0), Background = Ui.Res("PanelHi"), VerticalAlignment = VerticalAlignment.Center, Child = t.Number };   // v1.1: a soft chip, no outline
                 var head = new DockPanel { Height = 22, LastChildFill = true };
                 DockPanel.SetDock(iconEl, Dock.Left); head.Children.Add(iconEl);
                 DockPanel.SetDock(t.Badge, Dock.Right); head.Children.Add(t.Badge);

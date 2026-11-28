@@ -1,4 +1,7 @@
-HALLOW SWITCH 1.0 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.1 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.1
+- A cleaner, calmer look matching Hallow Hub: borderless cards, muted section labels, quiet buttons. The switcher stays as fast.
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK

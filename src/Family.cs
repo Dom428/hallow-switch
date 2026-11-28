@@ -2,7 +2,7 @@
 // "HallowSwitch.exe --cmd <line>" for scripts, and status.json for apps that only read. Only this Windows user can open the pipe,
 // never over the network. Nothing private goes over it: counts and states only - never a window title, app name or search text.
 // There is deliberately no "list" command: window titles stay inside Hallow Switch.
-//   ping              -> ok {"app":"Switch","version":"1.0","look":"dark"}
+//   ping              -> ok {"app":"Switch","version":"1.1","look":"dark"}
 //   status            -> ok <the same JSON as status.json>
 //   open [settings]   -> ok (no page = the switcher)
 //   menu / invoke <id>-> Hallow Hub's one tray icon (same format as Mixer / Find / Capture / Display)

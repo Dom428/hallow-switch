@@ -45,14 +45,14 @@ namespace HallowSwitch
             var hk = new StackPanel();
             hk.Children.Add(Ui.Label("OPEN THE SWITCHER"));
             var keyLine = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var keyChip = new Border { Background = Ui.Res("PanelHi"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 12, 6), VerticalAlignment = VerticalAlignment.Center };
+            var keyChip = new Border { Background = Ui.Res("PanelHi"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 12, 6), VerticalAlignment = VerticalAlignment.Center };
             recordText = new TextBlock { Text = string.IsNullOrEmpty(c.HotkeyActive) ? "No hotkey" : c.HotkeyActive, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") };
             keyChip.Child = recordText;
             keyLine.Children.Add(keyChip);
             var btns = new WrapPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var pick = Ui.Btn("Pick a key...", "Then press the keys you want", StartRecording); pick.Margin = new Thickness(0, 0, 6, 0);
-            var def = Ui.Btn("Use the default", "Alt+` (the key under Esc)", () => { c.SetHotkey(null); Build(); }); def.Margin = new Thickness(0, 0, 6, 0);
-            var none = Ui.Btn("No hotkey", "Only the tray icon / Alt+Tab (if replaced) open the switcher", () => { c.SetHotkey(""); Build(); });
+            var pick = Ui.Ghost("Pick a key...", "Then press the keys you want", StartRecording); pick.Margin = new Thickness(0, 0, 6, 0);
+            var def = Ui.Ghost("Use the default", "Alt+` (the key under Esc)", () => { c.SetHotkey(null); Build(); }); def.Margin = new Thickness(0, 0, 6, 0);
+            var none = Ui.Ghost("No hotkey", "Only the tray icon / Alt+Tab (if replaced) open the switcher", () => { c.SetHotkey(""); Build(); });
             btns.Children.Add(pick); btns.Children.Add(def); btns.Children.Add(none);
             keyLine.Children.Add(btns);
             hk.Children.Add(keyLine);
@@ -70,10 +70,10 @@ namespace HallowSwitch
             var dot = Icons.Make(st[0], 12, st[0] == "check" ? Pal.B("#6ED28C") : st[0] == "pause" ? Pal.B("#E0A030") : Ui.Res("Muted")); dot.Margin = new Thickness(0, 0, 7, 0); dot.VerticalAlignment = VerticalAlignment.Center;
             stLine.Children.Add(dot); stLine.Children.Add(new TextBlock { Text = st[1], FontSize = 11.5, Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap, MaxWidth = 600 });
             at.Children.Add(stLine);
-            var why = new Border { Background = Ui.Res("Bg"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 12) };
+            var why = new Border { Background = Ui.Res("Bg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 12) };
             var wsp = new StackPanel();
             var wh = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            var shield = Icons.Make("shield-halved", 13, Accent.Brush); shield.Margin = new Thickness(0, 0, 8, 0); shield.VerticalAlignment = VerticalAlignment.Center;
+            var shield = Icons.Make("shield-halved", 13, Ui.Res("Muted")); shield.Margin = new Thickness(0, 0, 8, 0); shield.VerticalAlignment = VerticalAlignment.Center;
             wh.Children.Add(shield); wh.Children.Add(new TextBlock { Text = "Why this is off by default", FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text"), FontSize = 12.5 });
             wsp.Children.Add(wh);
             foreach (var line in new[] {
@@ -116,11 +116,11 @@ namespace HallowSwitch
             ab.Children.Add(Ui.Small("Window titles never leave Hallow Switch: they're not saved, not in status.json and not over the family pipe. Runs as you - no admin, no driver, no service."));
             if (!string.IsNullOrEmpty(c.UpdateText)) ab.Children.Add(Ui.Small(c.UpdateText));
             var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            var upd = c.HasUpdate ? Ui.Btn("Update now", null, () => c.InstallUpdate(this)) : Ui.Btn("Check for updates", null, () => { c.CheckForUpdate(true); Build(); });
+            var upd = c.HasUpdate ? Ui.Btn("Update now", null, () => c.InstallUpdate(this)) : Ui.Ghost("Check for updates", null, () => { c.CheckForUpdate(true); Build(); });
             if (c.HasUpdate) upd.Style = Ui.St("Accent");
             upd.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(upd);
-            var cr = Ui.Btn("Crash reports", "Saved on this PC only - never sent", () => c.OpenFolder(Crash.Dir)); cr.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(cr);
-            row.Children.Add(Ui.Btn("Quit", "Close Hallow Switch (and remove the Alt+Tab hook)", c.Quit));
+            var cr = Ui.Ghost("Crash reports", "Saved on this PC only - never sent", () => c.OpenFolder(Crash.Dir)); cr.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(cr);
+            row.Children.Add(Ui.Ghost("Quit", "Close Hallow Switch (and remove the Alt+Tab hook)", c.Quit));
             ab.Children.Add(row);
             page.Children.Add(Ui.Card(ab));
         }

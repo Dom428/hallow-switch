@@ -5,6 +5,7 @@
 | Version | What it added |
 |---|---|
 | **1.0** | Switcher on Alt+` (the key under Esc; Ctrl+Alt+` when taken; recorder refuses Windows' keys and warns about the siblings'). Alt+Tab's own window rules (visible, tool / no-activate / APPWINDOW, owner walk with last-active popups, DWMWA_CLOAKED + IVirtualDesktopManager, shell and own windows out), most-recently-used order (foreground event + Z-order seed), live DWM thumbnails cropped to the scroll view, app icons (WM_GETICON / class icon / exe), type to search (fuzzy, title + app name), group by monitor, compact list without thumbnails. Keys: arrows / Tab, Enter, Ctrl+1..9, Delete / middle-click close (asks for games), Esc; hold Alt + tap ` to cycle, let go to switch. Reliable bring-to-front (restore, AllowSetForegroundWindow, SetForegroundWindow, AttachThreadInput, Alt-held trick, SwitchToThisWindow). Opt-in Replace Alt+Tab: WH_KEYBOARD_LL on its own thread, never logs keys, passes through when a game / full screen is in front, removed while a game runs next to anti-cheat, 450 ms fallback to Windows' Alt+Tab, gives up after 3 failures. Family: pipe (no titles), status.json counts only, Hub's one icon, theme.json, crash reports (scrubbed), updater, `--snap`, `--count-windows`, per-monitor DPI manifest |
+| **1.1** | A cleaner, calmer look matching Hallow Hub: borderless Settings cards, muted section labels, quiet ghost buttons, softer number chips in the switcher (just as fast) |
 
 ## Next
 

@@ -40,6 +40,7 @@ namespace HallowSwitch
 
                 var sw = new SettingsWindow(c);
                 Snap.Save(sw, Path.Combine(dir, "settings-" + look + ".png"), 760, 0);
+                Snap.Save(sw, Path.Combine(dir, "settings-narrow-" + look + ".png"), 560, 0);   // v1.1: the window's minimum width
                 c.S.ReplaceAltTab = true; sw.Build();
                 Snap.Save(sw, Path.Combine(dir, "settings-alttab-on-" + look + ".png"), 760, 0);
                 sw.CloseForReal();

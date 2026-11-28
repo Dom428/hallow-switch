@@ -4,6 +4,11 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.1
+
+- A cleaner, calmer look matching Hallow Hub: borderless Settings cards, muted section labels, quiet ghost buttons and softer number
+  chips in the switcher. The switcher is just as fast; same hotkeys, settings, pipe commands and status.json.
+
 ## Using it
 
 - **Alt+`** anywhere (or a left-click on the tray icon) opens the switcher on the monitor of the window you're in. The window
