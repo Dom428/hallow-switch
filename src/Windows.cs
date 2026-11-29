@@ -20,7 +20,8 @@ namespace HallowSwitch
         public string Title = "", ClassName = "", AppName = "", ProcessName = "", ExePath;
         public int Pid, Monitor;          // Monitor: 0 = primary, then left to right
         public bool Minimized, OtherDesktop, IsGame;
-        public int Order;                 // position in the MRU list (0 = the window in front)
+        public bool Pinned;               // 1.2: pinned to the top (memory only)
+        public int Order;                // position in the MRU list (0 = the window in front)
         // --snap / tests: a made-up picture instead of a live thumbnail
         public int FakeKind = -1; public string FakeColor; public double FakeAspect = 1.6;
         public override string ToString() { return "window"; }   // never the title (logs, crash reports)
@@ -121,6 +122,8 @@ namespace HallowSwitch
             foreach (var h in zOrder) if (!stamp.ContainsKey(h)) stamp[h] = low - 1 - i++;
         }
         public void Prune(ICollection<IntPtr> alive) { foreach (var h in stamp.Keys.Where(k => !alive.Contains(k)).ToList()) stamp.Remove(h); }
+        // 1.2: lower = used more recently (windows never stamped last)
+        public long Rank(IntPtr h) { long s; return stamp.TryGetValue(h, out s) ? -s : long.MaxValue; }
         // newest first; windows never stamped keep their Z-order after the stamped ones
         public List<Win> Sort(List<Win> zOrdered)
         {
@@ -195,7 +198,7 @@ namespace HallowSwitch
     }
 
     // ---- groups by monitor (primary first); within a group the order stays
-    public class Group { public int Monitor; public string Name; public List<Win> Items = new List<Win>(); }
+    public class Group { public int Monitor; public string Name; public List<Win> Items = new List<Win>(); public Win App; }   // App: 1.2, the first window of an app group (its icon)
     public static class Grouping
     {
         public static List<Group> By(List<Win> list, bool byMonitor, Func<int, string> name)
@@ -203,6 +206,21 @@ namespace HallowSwitch
             if (!byMonitor) return new List<Group> { new Group { Monitor = -1, Name = null, Items = list.ToList() } };
             return list.GroupBy(w => w.Monitor).OrderBy(g => g.Key).Select(g => new Group { Monitor = g.Key, Name = name(g.Key), Items = g.ToList() }).ToList();
         }
+        // 1.2: by app - pinned windows keep their own group on top, then one group per app in the order its newest window comes
+        // (so the app you used last is first); within a group the order stays. Key: the exe (process name), else the app name.
+        public static List<Group> ByApp(List<Win> list)
+        {
+            var groups = new List<Group>();
+            var pinned = list.Where(w => w.Pinned).ToList();
+            if (pinned.Count > 0) groups.Add(new Group { Monitor = -2, Name = "Pinned", Items = pinned });
+            foreach (var g in list.Where(w => !w.Pinned).GroupBy(AppKey, StringComparer.OrdinalIgnoreCase))
+            {
+                var first = g.First();
+                groups.Add(new Group { Monitor = -1, Name = string.IsNullOrEmpty(first.AppName) ? (string.IsNullOrEmpty(first.ProcessName) ? first.Title : first.ProcessName) : first.AppName, Items = g.ToList(), App = first });
+            }
+            return groups;
+        }
+        public static string AppKey(Win w) { return !string.IsNullOrEmpty(w.ProcessName) ? w.ProcessName : !string.IsNullOrEmpty(w.AppName) ? w.AppName : w.Title ?? ""; }
         public static string MonitorName(int i, int count) { return i == 0 ? (count > 1 ? "Display 1 (main)" : "Display 1") : "Display " + (i + 1); }
     }
 

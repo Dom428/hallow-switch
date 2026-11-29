@@ -22,14 +22,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyProduct("Hallow Switch")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A better Alt+Tab: live thumbnails, type to search, most recently used first")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace HallowSwitch
 {
     public static class Program
     {
-        public const string Version = "1.1";
+        public const string Version = "1.2";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -92,6 +92,7 @@ namespace HallowSwitch
         List<Win> Snapshot(FilterOptions o, Dictionary<string, int> reasons);
         int MonitorCount { get; }
         bool Fake { get; }
+        bool Exists(IntPtr h);   // 1.2: still open? (recently closed windows)
     }
     public class RealWindowSource : IWindowSource
     {
@@ -99,6 +100,7 @@ namespace HallowSwitch
         int monitors = 1;
         public bool Fake { get { return false; } }
         public int MonitorCount { get { return monitors; } }
+        public bool Exists(IntPtr h) { return Native.IsWindow(h); }
         public List<Win> Snapshot(FilterOptions o, Dictionary<string, int> reasons)
         {
             var api = new RealWinApi();
@@ -115,6 +117,7 @@ namespace HallowSwitch
         public FakeWindowSource(FakeWinApi api) { Api = api; }
         public bool Fake { get { return true; } }
         public int MonitorCount { get { return Monitors; } }
+        public bool Exists(IntPtr h) { return Api.Windows.Any(w => w.H == h); }
         public List<Win> Snapshot(FilterOptions o, Dictionary<string, int> reasons)
         {
             var list = WindowFilter.Build(Api, o, reasons);
@@ -132,6 +135,12 @@ namespace HallowSwitch
         public readonly IWindowActions Actions;
         public readonly GameWatcher Games;
         public readonly Mru Mru = new Mru();
+        public readonly WindowPins Pins = new WindowPins();     // 1.2 (memory only)
+        public readonly ClosedLog Closed = new ClosedLog();     // 1.2 (memory only)
+        public Func<DateTime> Now = () => DateTime.Now;
+        // 1.2: starting an app again (Recently closed). Test mode and --snap only write it down here - nothing is started
+        public readonly List<string> Launched = new List<string>();
+        public Func<string, string> Launch;
         public HookHost Hook;
         HotkeyHost hotkeys; WF.NotifyIcon tray; WF.ContextMenuStrip trayMenu;
         readonly Notice notice = new Notice();
@@ -159,13 +168,24 @@ namespace HallowSwitch
             else if (fake) Source = new FakeWindowSource(FakeWinApi.Sample());
             else Source = new RealWindowSource { GameCheck = IsGameWindow };
             Actions = actions ?? (fake ? (IWindowActions)new RecordingActions() : new RealActions());
+            Launch = fake ? (Func<string, string>)(exe => { lock (Launched) Launched.Add(exe); return null; }) : RealLaunch;
+        }
+        static string RealLaunch(string exe)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return "That app can't be found any more.";
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+                return null;
+            }
+            catch (Exception e) { return Crash.Scrub(e.Message); }
         }
 
         // ================================================================ start
         public void Start(bool hidden)
         {
             if (Paths.TestMode) Notice.Log = msg => { try { File.AppendAllText(Path.Combine(Paths.Dir, "notice.log"), DateTime.Now.ToString("HH:mm:ss") + " " + msg + Environment.NewLine); } catch { } };
-            if (!Paths.TestMode) { SetupTray(); WatchForeground(); }
+            if (!Paths.TestMode) { SetupTray(); WatchForeground(); WatchClosed(); }
             hotkeys = new HotkeyHost(); hotkeys.Pressed += () => ui.BeginInvoke(new Action(OnHotkey)); ApplyHotkey();
             Family.Serve("Switch", Command);
             var games = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; games.Tick += (s, e) => CheckGames(); games.Start(); CheckGames();
@@ -307,8 +327,45 @@ namespace HallowSwitch
             Mru.Prune(new HashSet<IntPtr>(handles.Concat(new[] { IntPtr.Zero })));
             var sorted = Mru.Sort(list);
             WindowCount = sorted.Count;
-            return sorted;
+            // 1.2: windows that closed since we last looked go on Recently closed; pinned windows go to the top
+            NoteClosed(); Closed.Observe(sorted);
+            Pins.Prune(new HashSet<IntPtr>(handles));
+            return Pins.Apply(sorted);
         }
+        // ---- 1.2: recently closed windows and pins
+        public int NoteClosed() { int n = Closed.Check(Source.Exists, Now()); if (n > 0) WriteStatus(false); return n; }
+        // the real desktop: a light look every 3 s (IsWindow on the windows we know), and the open windows' titles every 15 s
+        DispatcherTimer closedPoll; int closedTicks;
+        void WatchClosed()
+        {
+            closedPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            closedPoll.Tick += (s, e) =>
+            {
+                if (exiting) return;
+                try { NoteClosed(); if (closedTicks++ % 5 == 0) Closed.Observe(Source.Snapshot(Options(), null)); } catch { }
+            };
+            closedPoll.Start();
+            try { Closed.Observe(Source.Snapshot(Options(), null)); } catch { }
+        }
+        public string TogglePin(Win w)
+        {
+            if (w == null) return null;
+            var on = Pins.Toggle(w.Handle);
+            WriteStatus(false);
+            return on == null ? "You have " + WindowPins.Max + " pinned windows already - unpin one first." : on.Value ? "Pinned to the top" : "Unpinned";
+        }
+        // starts the app of a closed window again (never its contents); null = started
+        public string Reopen(ClosedWin c)
+        {
+            if (c == null) return null;
+            if (string.IsNullOrEmpty(c.ExePath)) return "Hallow Switch doesn't know which app that was.";
+            var err = Launch(c.ExePath);
+            if (err == null) { Closed.Remove(c); Reopens++; WriteStatus(false); }
+            else Flash("triangle-exclamation", err, 3);
+            return err;
+        }
+        public int Reopens;
+        public void SetGroupByApp(bool on) { S.GroupByApp = on; S.Save(); if (Popup != null) Popup.GroupByApp = on; WriteStatus(false); }
         public SwitchPopup MakePopup()
         {
             var p = new SwitchPopup
@@ -317,7 +374,12 @@ namespace HallowSwitch
                 IconOf = Source.Fake ? (Func<Win, ImageSource>)Synthetic.Icon : WinIcons.Of,
                 FakeThumb = Source.Fake ? (Func<Win, ImageSource>)Synthetic.Thumb : null,
                 GroupByMonitor = S.GroupByMonitor, Thumbnails = S.Thumbnails, ReleaseToSwitch = S.ReleaseToSwitch, AskForGames = S.AskBeforeClosingGames,
+                // 1.2
+                GroupByApp = S.GroupByApp, TogglePin = TogglePin, Reopen = Reopen, ClosedList = () => Closed, Now = () => Now(),
+                Reorder = l => Pins.Apply(l.OrderBy(w => Mru.Rank(w.Handle)).ToList()),
             };
+            p.GroupByAppChanged = on => { S.GroupByApp = on; S.Save(); WriteStatus(false); };
+            p.Said = msg => Flash("check", msg, 2);
             p.MonitorName = i => Grouping.MonitorName(i, Source.MonitorCount);
             return p;
         }
@@ -330,8 +392,11 @@ namespace HallowSwitch
             if (Popup == null) Popup = MakePopup();
             Popup.Monitors = Source.MonitorCount;
             Popup.CycleKey = hotkeys == null ? new Hotkey() : hotkeys.Key;
-            // like Alt+Tab: the window you're in is first, so the one before it starts selected
-            int select = list.Count > 1 && (front == IntPtr.Zero || list[0].Handle == front || Source.Fake) ? (dir < 0 ? list.Count - 1 : 1) : 0;
+            // like Alt+Tab: the window you're in is first, so the one before it starts selected (1.2: in recently-used order, so
+            // pinned windows on top don't change which one that is)
+            var mru = list.OrderBy(w => Mru.Rank(w.Handle)).ToList();
+            int pick = mru.Count > 1 && (front == IntPtr.Zero || mru[0].Handle == front || Source.Fake) ? (dir < 0 ? mru.Count - 1 : 1) : 0;
+            int select = mru.Count == 0 ? 0 : list.IndexOf(mru[pick]);
             Popup.Fill(list, select, mode);
             if (ShowsWindows) Popup.ShowOn(front, mode == "hotkey");
             WriteStatus(false);
@@ -512,12 +577,13 @@ namespace HallowSwitch
                 { "replaceAltTab", S.ReplaceAltTab }, { "altTabHook", Hook != null && Hook.Installed }, { "altTabPausedForGame", S.ReplaceAltTab && gameRunning && antiCheat }, { "altTabGaveUp", hookGaveUp },
                 { "altTabSessions", sessions }, { "altTabGamePasses", passes }, { "altTabFallbacks", falls },
                 { "gameRunning", gameRunning }, { "groupByMonitor", S.GroupByMonitor }, { "thumbnails", S.Thumbnails },
+                { "groupByApp", S.GroupByApp }, { "pinnedWindows", Pins.Count }, { "recentlyClosed", Closed.Count }, { "reopened", Reopens },   // 1.2: counts only
                 { "trayHosted", hostedByHub }, { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)
         {
             if (SnapMode) return;
-            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting;
+            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens;
             if (!force && key == lastStatus) return; lastStatus = key;
             if (statusSoon == null) { statusSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) }; statusSoon.Tick += (s, e) => { statusSoon.Stop(); var json = StatusJson(); new Thread(() => Family.WriteStatus(json)) { IsBackground = true }.Start(); }; }
             statusSoon.Stop(); statusSoon.Start();
@@ -539,7 +605,7 @@ namespace HallowSwitch
                     S.LastUpdateCheck = DateTime.Now.ToString("s"); S.Save();
                     if (r == null) { if (manual) UpdateText = "Couldn't reach GitHub - try again later."; }
                     else if (!Updater.IsNewer(r)) { if (manual) UpdateText = "You have the newest version (v" + Program.Version + ")."; }
-                    else { pending = r; UpdateText = "Hallow Switch v" + r.Version.ToString(2) + " is available."; if (!manual) Balloon("Hallow Switch", UpdateText + " Open Settings to update."); }
+                    else { pending = r; UpdateText = "Hallow Switch v" + Updater.Pretty(r.Version) + " is available."; if (!manual) Balloon("Hallow Switch", UpdateText + " Open Settings to update."); }
                     if (settings != null && settings.IsVisible) settings.Build();
                 }));
             }) { IsBackground = true }.Start();
@@ -548,7 +614,7 @@ namespace HallowSwitch
         public void InstallUpdate(Window owner)
         {
             if (pending == null) return;
-            if (MessageBox.Show(owner, "Install Hallow Switch v" + pending.Version.ToString(2) + " now?\n\nIt downloads from GitHub, checks the file, and reopens by itself. Your settings are kept.", "Update Hallow Switch", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(owner, "Install Hallow Switch v" + Updater.Pretty(pending.Version) + " now?\n\nIt downloads from GitHub, checks the file, and reopens by itself. Your settings are kept.", "Update Hallow Switch", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             var r = pending; UpdateText = "Updating...";
             new Thread(() => { var err = Updater.Install(r); ui.BeginInvoke(new Action(() => { UpdateText = err ?? "Installing - Hallow Switch reopens by itself."; if (settings != null) settings.Build(); })); }) { IsBackground = true }.Start();
         }

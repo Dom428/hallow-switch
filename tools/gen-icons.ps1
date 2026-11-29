@@ -5,7 +5,7 @@
 param([string[]]$From)
 $fa = ('magnifying-glass window-maximize window-restore gear sliders xmark check circle-info triangle-exclamation download power-off keyboard ' +
     'circle-half-stroke eye-slash clock spinner arrows-rotate display desktop gamepad shield-halved layer-group list folder-open floppy-disk ' +
-    'rotate-left circle-question trash-can hand-pointer lock ban star bolt pause') -split ' '
+    'rotate-left circle-question trash-can hand-pointer lock ban star bolt pause thumbtack clock-rotate-left') -split ' '
 if (-not $From) { $From = Get-ChildItem (Join-Path $PSScriptRoot '..\..') -Directory -Filter 'Hallow*' | Where-Object { $_.Name -ne 'HallowSwitch' } | ForEach-Object { Join-Path $_.FullName 'src\Icons.g.cs' } | Where-Object { Test-Path $_ } }
 $have = @{}
 foreach ($f in $From) {

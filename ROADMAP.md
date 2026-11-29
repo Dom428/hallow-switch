@@ -6,6 +6,7 @@
 |---|---|
 | **1.0** | Switcher on Alt+` (the key under Esc; Ctrl+Alt+` when taken; recorder refuses Windows' keys and warns about the siblings'). Alt+Tab's own window rules (visible, tool / no-activate / APPWINDOW, owner walk with last-active popups, DWMWA_CLOAKED + IVirtualDesktopManager, shell and own windows out), most-recently-used order (foreground event + Z-order seed), live DWM thumbnails cropped to the scroll view, app icons (WM_GETICON / class icon / exe), type to search (fuzzy, title + app name), group by monitor, compact list without thumbnails. Keys: arrows / Tab, Enter, Ctrl+1..9, Delete / middle-click close (asks for games), Esc; hold Alt + tap ` to cycle, let go to switch. Reliable bring-to-front (restore, AllowSetForegroundWindow, SetForegroundWindow, AttachThreadInput, Alt-held trick, SwitchToThisWindow). Opt-in Replace Alt+Tab: WH_KEYBOARD_LL on its own thread, never logs keys, passes through when a game / full screen is in front, removed while a game runs next to anti-cheat, 450 ms fallback to Windows' Alt+Tab, gives up after 3 failures. Family: pipe (no titles), status.json counts only, Hub's one icon, theme.json, crash reports (scrubbed), updater, `--snap`, `--count-windows`, per-monitor DPI manifest |
 | **1.1** | A cleaner, calmer look matching Hallow Hub: borderless Settings cards, muted section labels, quiet ghost buttons, softer number chips in the switcher (just as fast) |
+| **1.2** | Group by app (Ctrl+G / setting; app groups side by side, pins on top). Pin windows to the top (Ctrl+P / right-click; pin order; memory only, up to 12). Recently closed windows (title + app of windows closed while Switch runs, memory only, up to 20; under the switcher and in Settings; Open app / Ctrl+Shift+T starts the app again, never the contents). status.json counts. Update texts show a patch version |
 
 ## Next
 
@@ -13,7 +14,7 @@
 |---|---|
 | First real run | Try the real popup with real thumbnails on 1-3 monitors with mixed scaling, switching to minimized / admin / store / other-desktop windows, and Replace Alt+Tab with a game (windowed, borderless, exclusive) - development only used made-up windows |
 | Same-app cycling | Alt+Shift+` (or a setting) to cycle only the windows of the app in front, like macOS |
-| Hide / pin / reorder | Pin favourite windows to the left, hide some apps from the list (by exe - stored as exe names, still no titles) |
+| Hide / reorder | (1.2 pins windows for the session.) Pins that survive a restart (by exe name only), hide some apps from the list (by exe - stored as exe names, still no titles), drag to reorder |
 | Remember MRU across restarts | Only as window handles + exe names for the session, never titles; or not at all - decide with privacy in mind |
 | Preview on hover | A larger live thumbnail of the selected window (DWM, same as the tiles) |
 | Move to monitor / desktop | Shift+arrows to move the selected window to another monitor; "move here" for other-desktop windows (IVirtualDesktopManager.MoveWindowToDesktop works only for our own process's windows, so this needs care) |

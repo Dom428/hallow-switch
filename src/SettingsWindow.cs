@@ -91,11 +91,40 @@ namespace HallowSwitch
             li.Children.Add(Ui.Label("THE LIST"));
             li.Children.Add(Ui.Switch("Live thumbnails (drawn by Windows' compositor - no screenshots)", s.Thumbnails, v => { s.Thumbnails = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Group by monitor", s.GroupByMonitor, v => { s.GroupByMonitor = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Group windows by app (Ctrl+G in the switcher)", s.GroupByApp, v => { s.GroupByApp = v; c.SettingChanged(); }));   // 1.2
             li.Children.Add(Ui.Switch("Show minimized windows", s.ShowMinimized, v => { s.ShowMinimized = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Show windows on other virtual desktops", s.AllDesktops, v => { s.AllDesktops = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Ask before closing a game with Delete", s.AskBeforeClosingGames, v => { s.AskBeforeClosingGames = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
+            li.Children.Add(Ui.Small("Pin a window to the top with Ctrl+P (or right-click it) in the switcher" + (c.Pins.Count > 0 ? " - " + c.Pins.Count + " pinned now" : "") + ". Pins last while the window is open; like the rest of the list they're never saved."));
             page.Children.Add(Ui.Card(li));
+
+            // ---- 1.2: recently closed windows (memory only); Open app starts the app again - a window's contents can't come back
+            var rc = new StackPanel();
+            rc.Children.Add(Ui.Label("RECENTLY CLOSED"));
+            var closed = c.Closed.Items;
+            if (closed.Count == 0) rc.Children.Add(Ui.Small("Windows you close while Hallow Switch runs show up here (and under the switcher's list) so you can start their app again."));
+            var now = c.Now();
+            foreach (var x in closed)
+            {
+                var item = x;
+                var crow = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                var open = Ui.Ghost("Open app", "Start " + (x.AppName.Length > 0 ? x.AppName : "the app") + " again", () => { c.Reopen(item); Build(); });
+                open.IsEnabled = !string.IsNullOrEmpty(x.ExePath); DockPanel.SetDock(open, Dock.Right); crow.Children.Add(open);
+                var ic = Icons.Make("clock-rotate-left", 12, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); crow.Children.Add(ic);
+                var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                tx.Children.Add(new TextBlock { Text = x.Title, Foreground = Ui.Res("Text"), TextTrimming = TextTrimming.CharacterEllipsis });
+                tx.Children.Add(new TextBlock { Text = (x.AppName.Length > 0 ? x.AppName + "  ·  " : "") + "closed " + ClosedLog.Ago(x.When, now), FontSize = 11, Foreground = Ui.Res("Muted"), TextTrimming = TextTrimming.CharacterEllipsis });
+                crow.Children.Add(tx);
+                rc.Children.Add(crow);
+            }
+            if (closed.Count > 0)
+            {
+                var clr = Ui.Ghost("Clear the list", "Forget these (nothing else changes - they're only in memory)", () => { c.Closed.Clear(); c.WriteStatus(false); Build(); });
+                clr.HorizontalAlignment = HorizontalAlignment.Left; clr.Margin = new Thickness(-8, 6, 0, 0); rc.Children.Add(clr);
+            }
+            rc.Children.Add(Ui.Small("Only the title and app of windows that close while Hallow Switch runs, kept in memory (at most " + ClosedLog.Max + ") - never saved, never sent. Open app starts the app again; the window's contents can't come back. Ctrl+Shift+T in the switcher opens the newest."));
+            page.Children.Add(Ui.Card(rc));
 
             // ---- look
             var lk = new StackPanel();

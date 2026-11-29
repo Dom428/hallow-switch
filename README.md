@@ -4,6 +4,22 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.2
+
+- **Group by app**: **Ctrl+G** in the switcher (remembered; also Settings > "Group windows by app") puts each app's windows
+  together under the app's icon and name - the app you used last first, the groups side by side so an app with one window
+  doesn't take a whole row. Pinned windows keep their own group on top.
+- **Pin favourite windows to the top**: **Ctrl+P** on the selected window (or right-click > Pin to the top) - pinned windows come
+  first, in the order you pinned them, with a pin on their tile; Ctrl+P again unpins. The window selected when the switcher opens
+  is still the previous one you used. Pins last while the window is open (up to 12) and, like the rest of the list, are never
+  saved - no title is ever written down.
+- **Recently closed**: windows that close while Hallow Switch runs are listed under the switcher's windows (the newest four, or
+  the ones matching your search) and in Settings (up to 20) with their title, app and when. **Open app** (or **Ctrl+Shift+T** for
+  the newest) starts the app again - only the app: a window's contents can't come back and nothing about them was kept. Titles
+  are only in memory (a light `IsWindow` check every 3 s on the windows it has seen, titles refreshed every 15 s); "Clear the list"
+  in Settings forgets them. `status.json` gets counts only (`pinnedWindows`, `recentlyClosed`, `reopened`, `groupByApp`).
+- The update notice and install question show a patch release's full number (v1.2.1).
+
 ## What's new in 1.1
 
 - A cleaner, calmer look matching Hallow Hub: borderless Settings cards, muted section labels, quiet ghost buttons and softer number
@@ -17,7 +33,8 @@ itself is possible but **opt-in** - see below for why. Part of the Hallow family
   `vsc` finds Visual Studio Code); whole words and word starts rank higher, ties keep the most-recently-used order.
 - **Keys**: arrows move (Up / Down by a row), Tab / Shift+Tab move, **Enter** switches, **Ctrl+1..9** switches to that number
   (the small badge on each tile), **Delete** closes the selected window (only when the caret is at the end of the search text;
-  Ctrl+W always), **Esc** closes the switcher. **Click** switches, **middle-click** closes.
+  Ctrl+W always), **Esc** closes the switcher. **Click** switches, **middle-click** closes. 1.2: **Ctrl+P** pins / unpins,
+  **Ctrl+G** groups by app, **Ctrl+Shift+T** starts the app of the newest recently closed window, **right-click** for Pin / Close.
 - **Quick switching**: hold Alt, tap ` again to move along (Shift+` back), let go of Alt to switch. One tap and let go keeps it
   open so you can type.
 - **Delete on a game** asks first ("It looks like a game - unsaved progress could be lost") - Enter closes it, Esc keeps it.

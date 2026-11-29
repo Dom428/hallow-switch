@@ -38,6 +38,22 @@ namespace HallowSwitch
                 shot("confirm", null, "hotkey", null, 1);
                 shot("nomatch", null, "hotkey", "spreadsheet", 1);
 
+                // 1.2: a second made-up Writer window (so an app group has two), grouped by app, pinned windows on top, recently closed
+                var api = ((FakeWindowSource)c.Source).Api;
+                api.Windows.Insert(3, new FakeWin { H = new IntPtr(0x9010), Title = "Trip plan - Writer", App = "Writer", Process = "writer", Kind = 1, Color = "#3E6FD8", Pid = 214 });
+                var t0 = new DateTime(2026, 11, 28, 21, 0, 0); c.Now = () => t0;
+                shot("grouped-app", p => p.GroupByApp = true, "hotkey", null, 1);
+                var l0 = c.CurrentList(null);
+                c.Pins.Toggle(l0.First(w => w.Title == "Terminal").Handle); c.Pins.Toggle(l0.First(w => w.Title.StartsWith("Inbox")).Handle);
+                shot("pinned", null, "hotkey", null, 1);
+                shot("pinned-grouped", p => p.GroupByApp = true, "hotkey", null, 1);
+                api.Windows.RemoveAll(w => w.Title == "Weekend playlist - Music" || w.Title == "Recipe ideas - Notes" || w.Title == "Calculator");
+                c.Now = () => t0.AddMinutes(12); c.CurrentList(null);
+                c.Now = () => t0.AddMinutes(14);
+                shot("closed", null, "hotkey", null, 1);
+                shot("closed-search", null, "hotkey", "notes", 1);
+                shot("closed-compact", p => p.Thumbnails = false, "hotkey", null, 1);
+
                 var sw = new SettingsWindow(c);
                 Snap.Save(sw, Path.Combine(dir, "settings-" + look + ".png"), 760, 0);
                 Snap.Save(sw, Path.Combine(dir, "settings-narrow-" + look + ".png"), 560, 0);   // v1.1: the window's minimum width

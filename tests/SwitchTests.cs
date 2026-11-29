@@ -53,6 +53,7 @@ namespace HallowSwitch.Tests
                 PopupBehaviour();
                 ControllerAndPipe();
                 RealThumbnailOwnWindows();
+                Tests12.All(Ok);   // tests\SwitchTests12.cs (1.2: group by app, pins, recently closed, update text)
                 // 1.1.1: the real keyboard hook only when asked for (it hooks this PC's real keyboard for a moment)
                 if (Environment.GetEnvironmentVariable("HALLOW_SWITCH_LIVE_HOOK_TEST") == "1") HookSmoke();
                 else Console.WriteLine("skip hook smoke test (set HALLOW_SWITCH_LIVE_HOOK_TEST=1 to run it - it hooks the real keyboard for 25 ms)");

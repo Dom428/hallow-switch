@@ -1,4 +1,10 @@
-HALLOW SWITCH 1.1 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.2 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.2
+- Group windows by app: Ctrl+G in the switcher (or Settings) - each app's windows together, side by side.
+- Pin favourite windows to the top: Ctrl+P (or right-click a window). Pins last while the window is open.
+- Recently closed: windows you close while Hallow Switch runs are listed under the switcher (and in Settings) - "Open app"
+  (or Ctrl+Shift+T) starts the app again. The window's contents can't come back; titles are only kept in memory.
 
 WHAT'S NEW IN 1.1
 - A cleaner, calmer look matching Hallow Hub: borderless cards, muted section labels, quiet buttons. The switcher stays as fast.

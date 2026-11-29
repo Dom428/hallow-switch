@@ -29,6 +29,18 @@ namespace HallowSwitch
         public Action OpenSettings;
         public Func<int, string> MonitorName = i => "Display " + (i + 1);
         public bool GroupByMonitor, Thumbnails = true, ReleaseToSwitch = true, AskForGames = true;
+        // 1.2: group by app (Ctrl+G), pin to the top (Ctrl+P / right-click), recently closed (Ctrl+Shift+T opens the newest's app again)
+        public bool GroupByApp;
+        public Action<bool> GroupByAppChanged;
+        public Func<Win, string> TogglePin;          // -> a short message (null = nothing happened)
+        public Func<List<Win>, List<Win>> Reorder;   // pinned first, then recently used
+        public Func<ClosedLog> ClosedList;
+        public Func<ClosedWin, string> Reopen;       // starts the app again -> error or null
+        public Func<DateTime> Now = () => DateTime.Now;
+        public Action<string> Said;
+        public const int MaxClosedShown = 4;
+        readonly StackPanel closedPanel = new StackPanel { Margin = new Thickness(Pad, 2, Pad, 0) };
+        public List<ClosedWin> ClosedShown = new List<ClosedWin>();
         public Hotkey CycleKey;                     // Shift+<hotkey> inside the popup moves back
 
         readonly TextBox box = new TextBox();
@@ -91,6 +103,7 @@ namespace HallowSwitch
             DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
             DockPanel.SetDock(statusBar, Dock.Bottom); root.Children.Add(statusBar);
             DockPanel.SetDock(confirmBar, Dock.Bottom); root.Children.Add(confirmBar);
+            DockPanel.SetDock(closedPanel, Dock.Bottom); root.Children.Add(closedPanel);   // 1.2: recently closed
             root.Children.Add(scroll);
             Content = root;
 
@@ -121,10 +134,23 @@ namespace HallowSwitch
             cols = Thumbnails ? Math.Max(Math.Min(3, maxCols), (int)Math.Ceiling(n / (double)rows)) : 1;
             Width = Math.Min(workW * 0.94, cols * (tw + Gap) + 2 * Pad - Gap + 2 + 2);
             double th = Thumbnails ? TileH : RowH;
-            int groupRows = 0, groups = 1;
-            if (GroupByMonitor) { var g = all.GroupBy(x => x.Monitor).ToList(); groups = g.Count; groupRows = g.Sum(x => (int)Math.Ceiling(x.Count() / (double)cols)); }
+            int groupRows = 0, groups = 1; bool headers = false;
+            double appH = -1;
+            if (GroupByApp)
+            {
+                // 1.2: app groups sit side by side - pack them into rows the way the WrapPanel will
+                appH = 0; int used = 0, lines = 0, c2 = Math.Max(1, cols);
+                foreach (var x in Grouping.ByApp(all))
+                {
+                    int units = Math.Min(x.Items.Count, c2), ln = (int)Math.Ceiling(x.Items.Count / (double)c2);
+                    if (used > 0 && used + units > c2) { appH += lines * (th + Gap) + 26; used = 0; lines = 0; }
+                    used += units; lines = Math.Max(lines, ln);
+                }
+                if (used > 0) appH += lines * (th + Gap) + 26;
+            }
+            else if (GroupByMonitor) { var g = all.GroupBy(x => x.Monitor).ToList(); groups = g.Count; groupRows = g.Sum(x => (int)Math.Ceiling(x.Count() / (double)cols)); headers = true; }
             else groupRows = (int)Math.Ceiling(n / (double)cols);
-            double listH = groupRows * (th + Gap) + (GroupByMonitor ? groups * 28 : 0);
+            double listH = appH >= 0 ? appH : groupRows * (th + Gap) + (headers ? groups * 28 : 0);
             double chrome = Pad + 34 + 10 + 40;
             scroll.MaxHeight = Math.Max(th + Gap, Math.Min(listH, workH * 0.86 - chrome));
             Height = double.NaN;
@@ -136,16 +162,38 @@ namespace HallowSwitch
         {
             var q = box.Text ?? "";
             var filtered = Fuzzy.Filter(all, q);
-            var groups = Grouping.By(filtered, GroupByMonitor && Monitors > 1, MonitorName);
+            var groups = GroupByApp ? Grouping.ByApp(filtered) : Grouping.By(filtered, GroupByMonitor && Monitors > 1, MonitorName);   // 1.2: by app
             Shown = groups.SelectMany(g => g.Items).ToList();
             groupsPanel.Children.Clear();
             int number = 0;
+            // 1.2: by app, the groups sit side by side (an app with one window doesn't take a whole row); otherwise one row each
+            WrapPanel clusters = null;
+            if (GroupByApp) { clusters = new WrapPanel { Orientation = Orientation.Horizontal }; groupsPanel.Children.Add(clusters); }
             foreach (var g in groups)
             {
+                if (clusters != null)
+                {
+                    var cl = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+                    var hd = new DockPanel { Margin = new Thickness(Gap / 2, 4, Gap / 2, 2), MaxWidth = (Thumbnails ? TileW : 560) * Math.Min(g.Items.Count, Math.Max(1, cols)) + Gap * (Math.Min(g.Items.Count, Math.Max(1, cols)) - 1), HorizontalAlignment = HorizontalAlignment.Left };
+                    FrameworkElement gi; var ai = g.App != null && IconOf != null ? IconOf(g.App) : null;
+                    if (ai != null) gi = new Image { Source = ai, Width = 14, Height = 14 }; else gi = Icons.Make(g.Monitor == -2 ? "thumbtack" : "window-maximize", 12, Ui.Res("Muted"));
+                    gi.Margin = new Thickness(0, 0, 7, 0); gi.VerticalAlignment = VerticalAlignment.Center; hd.Children.Add(gi);
+                    hd.Children.Add(new TextBlock { Text = g.Name + (g.Items.Count > 1 ? "  ·  " + g.Items.Count : ""), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                    cl.Children.Add(hd);
+                    var inner = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = ((Thumbnails ? TileW : 560) + Gap) * Math.Max(1, cols) };
+                    foreach (var w in g.Items) inner.Children.Add(TileFor(w, number++).Root);
+                    cl.Children.Add(inner);
+                    clusters.Children.Add(cl);
+                    continue;
+                }
                 if (g.Name != null)
                 {
                     var head = new DockPanel { Margin = new Thickness(Gap / 2, 4, Gap / 2, 6) };
-                    var ic = Icons.Make("display", 12, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+                    FrameworkElement ic;
+                    var appIcon = g.App != null && IconOf != null ? IconOf(g.App) : null;
+                    if (appIcon != null) ic = new Image { Source = appIcon, Width = 14, Height = 14 };
+                    else ic = Icons.Make(g.Monitor == -2 ? "thumbtack" : g.Monitor == -1 ? "window-maximize" : "display", 12, Ui.Res("Muted"));
+                    ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center;
                     head.Children.Add(ic);
                     head.Children.Add(new TextBlock { Text = g.Name + "  ·  " + g.Items.Count + (g.Items.Count == 1 ? " window" : " windows"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Pal.B("#A98BE0"), VerticalAlignment = VerticalAlignment.Center });
                     groupsPanel.Children.Add(head);
@@ -163,9 +211,70 @@ namespace HallowSwitch
             if (sel < 0 && Shown.Count > 0) sel = 0;
             Highlight();
             countText.Text = CountLine(filtered.Count);
-            hintText.Text = Mode == "alttab" ? "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc" : "Enter switch  ·  Del close  ·  Ctrl+1-9  ·  Esc";
+            hintText.Text = Mode == "alttab" ? "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc" : "Enter switch  ·  Del close  ·  Ctrl+P pin  ·  Ctrl+G group by app  ·  Esc";
+            FillClosed(q);
             if (thumbs != null) thumbs.HideAllBut(new HashSet<IntPtr>(Shown.Select(w => w.Handle)));
             PlaceThumbsSoon();
+        }
+        // ---- 1.2: recently closed - the newest few (or the ones matching the search) under the list; a click starts the app again
+        void FillClosed(string q)
+        {
+            closedPanel.Children.Clear();
+            var log = ClosedList == null ? null : ClosedList();
+            ClosedShown = log == null || Mode == "alttab" ? new List<ClosedWin>() : log.Find(q, MaxClosedShown);
+            closedPanel.Visibility = ClosedShown.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (ClosedShown.Count == 0) return;
+            var head = new DockPanel { Margin = new Thickness(0, 8, 0, 4) };
+            var more = log.Count > ClosedShown.Count ? "  ·  " + log.Count + " in Settings" : "";
+            head.Children.Add(new TextBlock { Text = "RECENTLY CLOSED" + more, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Muted") });
+            closedPanel.Children.Add(head);
+            var now = Now();
+            foreach (var c in ClosedShown)
+            {
+                var item = c;
+                var row = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 4, 4, 4), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Start " + (c.AppName.Length > 0 ? c.AppName : "the app") + " again (Ctrl+Shift+T for the newest) - the window's contents can't come back" };
+                var d = new DockPanel();
+                var open = Ui.Ghost("Open app", null, () => DoReopen(item)); open.Focusable = false; open.Padding = new Thickness(10, 3, 10, 3);
+                DockPanel.SetDock(open, Dock.Right); d.Children.Add(open);
+                var ic = Icons.Make("clock-rotate-left", 12, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+                var tx = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
+                tx.Inlines.Add(new System.Windows.Documents.Run(c.Title) { Foreground = Ui.Res("Text") });
+                tx.Inlines.Add(new System.Windows.Documents.Run("   " + (c.AppName.Length > 0 && c.AppName != c.Title ? c.AppName + "  ·  " : "") + "closed " + ClosedLog.Ago(c.When, now)) { Foreground = Ui.Res("Muted"), FontSize = 11 });
+                d.Children.Add(tx);
+                row.Child = d;
+                row.MouseEnter += (s, e) => row.Background = Ui.Res("PanelHi"); row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+                row.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject && InButton((DependencyObject)e.OriginalSource, row)) return; DoReopen(item); };
+                closedPanel.Children.Add(row);
+            }
+        }
+        static bool InButton(DependencyObject d, DependencyObject stop) { while (d != null && d != stop) { if (d is System.Windows.Controls.Primitives.ButtonBase) return true; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); } return false; }
+        public string DoReopen(ClosedWin c)
+        {
+            if (c == null || Reopen == null) return null;
+            HideNow();
+            return Reopen(c);
+        }
+        // Ctrl+P / right-click: pin or unpin, and the list re-orders (the same window stays selected)
+        public string PinSelected() { return PinWin(SelectedWin); }
+        public string PinWin(Win w)
+        {
+            if (w == null || TogglePin == null) return null;
+            var msg = TogglePin(w);
+            if (msg != null && Said != null) Said(msg);
+            if (Reorder != null) all = Reorder(all);
+            tiles.Remove(w.Handle);   // its tile shows the pin
+            var keep = w; Apply(false);
+            int i = Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
+            return msg;
+        }
+        // Ctrl+G: group by app on / off (remembered)
+        public void ToggleGroupByApp()
+        {
+            var keep = SelectedWin; GroupByApp = !GroupByApp;
+            if (GroupByAppChanged != null) GroupByAppChanged(GroupByApp);
+            Apply(false);
+            int i = keep == null ? -1 : Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
         }
         string CountLine(int matching)
         {
@@ -191,6 +300,7 @@ namespace HallowSwitch
                 var head = new DockPanel { Height = 22, LastChildFill = true };
                 DockPanel.SetDock(iconEl, Dock.Left); head.Children.Add(iconEl);
                 DockPanel.SetDock(t.Badge, Dock.Right); head.Children.Add(t.Badge);
+                if (w.Pinned) { var pn = Icons.Make("thumbtack", 12, Accent.Brush); pn.Margin = new Thickness(6, 0, 0, 0); pn.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)pn).ToolTip = "Pinned to the top (Ctrl+P unpins)"; DockPanel.SetDock(pn, Dock.Right); head.Children.Add(pn); }   // 1.2
                 if (w.IsGame) { var gp = Icons.Make("gamepad", 13, Accent.Brush); gp.Margin = new Thickness(6, 0, 0, 0); gp.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)gp).ToolTip = "A game - Delete asks before closing it"; DockPanel.SetDock(gp, Dock.Right); head.Children.Add(gp); }
                 if (w.OtherDesktop) { var od = Icons.Make("layer-group", 12, Ui.Res("Muted")); od.Margin = new Thickness(6, 0, 0, 0); od.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)od).ToolTip = "On another virtual desktop"; DockPanel.SetDock(od, Dock.Right); head.Children.Add(od); }
                 head.Children.Add(t.Title);
@@ -226,6 +336,15 @@ namespace HallowSwitch
                 var tt = t;
                 t.Root.MouseLeftButtonUp += (s, e) => { e.Handled = true; Pick(tt.W); };
                 t.Root.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; AskClose(tt.W); } };
+                // 1.2: right-click - pin / unpin, close
+                t.Root.MouseRightButtonUp += (s, e) =>
+                {
+                    e.Handled = true; int at = Shown.IndexOf(tt.W); if (at >= 0) { sel = at; Highlight(); }
+                    var m = new ContextMenu { PlacementTarget = tt.Root };
+                    var pin = new MenuItem { Header = tt.W.Pinned ? "Unpin" : "Pin to the top", InputGestureText = "Ctrl+P" }; pin.Click += (o, a) => PinWin(tt.W); m.Items.Add(pin);
+                    var cl = new MenuItem { Header = "Close", InputGestureText = "Del" }; cl.Click += (o, a) => AskClose(tt.W); m.Items.Add(cl);
+                    m.IsOpen = true;
+                };
                 t.Root.MouseEnter += (s, e) => { if (tt.Root.BorderBrush != Accent.Brush) tt.Root.Background = Ui.Res("PanelHi"); };
                 t.Root.MouseLeave += (s, e) => Highlight();
                 tiles[w.Handle] = t;
@@ -331,6 +450,10 @@ namespace HallowSwitch
                     if (box.CaretIndex >= box.Text.Length) { e.Handled = true; AskClose(SelectedWin); }   // nothing to delete in the box: close the window
                     return;
                 case Key.W: if (ctrl) { e.Handled = true; AskClose(SelectedWin); } return;
+                // 1.2
+                case Key.P: if (ctrl && !shift) { e.Handled = true; PinSelected(); } return;
+                case Key.G: if (ctrl && !shift) { e.Handled = true; ToggleGroupByApp(); } return;
+                case Key.T: if (ctrl && shift) { e.Handled = true; var log = ClosedList == null ? null : ClosedList(); var newest = log == null ? null : log.Items.FirstOrDefault(); if (newest != null) DoReopen(newest); } return;
             }
             if (ctrl && key >= Key.D1 && key <= Key.D9) { e.Handled = true; int i = key - Key.D1; if (i < Shown.Count) Pick(Shown[i]); return; }
             if (ctrl && key >= Key.NumPad1 && key <= Key.NumPad9) { e.Handled = true; int i = key - Key.NumPad1; if (i < Shown.Count) Pick(Shown[i]); return; }

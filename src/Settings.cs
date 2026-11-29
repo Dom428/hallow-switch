@@ -32,6 +32,7 @@ namespace HallowSwitch
         [DataMember] public bool ReleaseToSwitch = true;        // hold Alt, tap ` to move, let go of Alt = switch (like Alt+Tab)
         [DataMember] public bool Thumbnails = true;             // live DWM thumbnails (off = icons and titles only, a compact list)
         [DataMember] public bool AskBeforeClosingGames = true;  // Delete on a game asks first
+        [DataMember] public bool GroupByApp;                    // 1.2: headers per app (Ctrl+G in the switcher); off by default
         // ---- family
         [DataMember] public bool UseHallowIcon = true;
         [DataMember] public bool UseHallowAccent = true;
