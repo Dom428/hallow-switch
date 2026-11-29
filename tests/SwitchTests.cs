@@ -2,7 +2,8 @@
 // hotkey, no keyboard hook, no foreground hook, no tray, no update check), windows come from a made-up desktop (FakeWinApi), switching
 // and closing only record (RecordingActions), the Alt+Tab decisions are driven by injected fake key events. Two tiny real checks use
 // only windows this test makes itself (an off-screen DWM thumbnail) or last a few milliseconds and pass every key on (the hook smoke
-// test). Every file a test makes is deleted again by name - never a recursive delete.
+// test - since 1.1.1 only with HALLOW_SWITCH_LIVE_HOOK_TEST=1, because it hooks the real keyboard). Every file a test makes is deleted
+// again by name - never a recursive delete.
 //   tests\SwitchTests.exe
 using System;
 using System.Collections.Generic;
@@ -52,7 +53,9 @@ namespace HallowSwitch.Tests
                 PopupBehaviour();
                 ControllerAndPipe();
                 RealThumbnailOwnWindows();
-                HookSmoke();
+                // 1.1.1: the real keyboard hook only when asked for (it hooks this PC's real keyboard for a moment)
+                if (Environment.GetEnvironmentVariable("HALLOW_SWITCH_LIVE_HOOK_TEST") == "1") HookSmoke();
+                else Console.WriteLine("skip hook smoke test (set HALLOW_SWITCH_LIVE_HOOK_TEST=1 to run it - it hooks the real keyboard for 25 ms)");
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Cleanup();
