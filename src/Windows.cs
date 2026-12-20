@@ -20,7 +20,7 @@ namespace HallowSwitch
         public string Title = "", ClassName = "", AppName = "", ProcessName = "", ExePath;
         public int Pid, Monitor;          // Monitor: 0 = primary, then left to right
         public bool Minimized, OtherDesktop, IsGame;
-        public bool Pinned;               // 1.2: pinned to the top (memory only)
+        public bool Pinned;               // 1.2: pinned to the top (1.3: the window, or its app by exe name)
         public int Order;                // position in the MRU list (0 = the window in front)
         // --snap / tests: a made-up picture instead of a live thumbnail
         public int FakeKind = -1; public string FakeColor; public double FakeAspect = 1.6;

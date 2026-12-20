@@ -4,6 +4,18 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.3
+
+- **Hide apps from the switcher**: **Ctrl+H** on the selected window (or right-click > Hide this app) leaves that app out of the
+  list - all its windows, now and later. Its windows stay open; they just aren't in the switcher. Settings > Hidden apps lists them
+  with an **Unhide** button each.
+- **Pins that survive a restart**: Ctrl+P still pins the window, and now also remembers its app, so after Hallow Switch (or the
+  PC) restarts that app's windows sort first again, in the order you pinned the apps. Pinning one window of an app brings its other
+  windows up too. Ctrl+P on a pinned window unpins it and forgets the app; Settings > Pinned apps has an **Unpin** button each.
+  Hiding a pinned app unpins it.
+- Both are saved in `settings.json` as **exe names only** (like `notepad.exe`, lower case) - never a window title. `status.json`
+  gets counts only (`hiddenApps`, `pinnedApps`).
+
 ## What's new in 1.2
 
 - **Group by app**: **Ctrl+G** in the switcher (remembered; also Settings > "Group windows by app") puts each app's windows
@@ -35,6 +47,7 @@ itself is possible but **opt-in** - see below for why. Part of the Hallow family
   (the small badge on each tile), **Delete** closes the selected window (only when the caret is at the end of the search text;
   Ctrl+W always), **Esc** closes the switcher. **Click** switches, **middle-click** closes. 1.2: **Ctrl+P** pins / unpins,
   **Ctrl+G** groups by app, **Ctrl+Shift+T** starts the app of the newest recently closed window, **right-click** for Pin / Close.
+  1.3: **Ctrl+H** hides the selected window's app (right-click > Hide this app; Unhide in Settings).
 - **Quick switching**: hold Alt, tap ` again to move along (Shift+` back), let go of Alt to switch. One tap and let go keeps it
   open so you can type.
 - **Delete on a game** asks first ("It looks like a game - unsaved progress could be lost") - Enter closes it, Esc keeps it.
@@ -115,7 +128,8 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
 
 ## Privacy
 
-- Window titles and app names **never leave the app**: not saved (settings hold only options), not in `status.json`, not over
+- Window titles and app names **never leave the app**: not saved (settings hold only options - and, since 1.3, the exe names of
+  hidden and pinned apps, like `notepad.exe`, never a title), not in `status.json`, not over
   the family pipe (there is no list command - `list` / `windows` / `titles` / `switch` / `close` answer with an error), never in
   crash reports (the user folder and user name are scrubbed, quoted text is blanked).
 - Nothing is sent anywhere; the only network use is the update check against GitHub (asks before installing).
@@ -204,7 +218,8 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
 - **Test mode**: `HALLOW_SWITCH_TESTDIR=<folder>` - data in that folder, its own pipe (`...Switch.<user>.test<n>`) and mutex,
   **no hotkey, no keyboard hook, no foreground hook, no tray, no update check**, a made-up window list, and switching / closing
   only record what they would have done. `HALLOW_SWITCH_TEST_SHOW=1` also shows the windows.
-- **tests\SwitchTests.exe** (180 checks): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
+- **tests\SwitchTests.exe** (254 checks; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
+  "restart", old settings files, and settings.json holding no window title): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
   popup chains, cloaked by app / shell, other desktops, minimized, untitled, shell, own), MRU order, fuzzy search, grouping, the
   hook's decisions on injected fake key events (game in front -> pass through, Alt+Tab -> switcher, everything else passes,
   injected keys, modifiers never swallowed), the fallback and give-up, the anti-cheat guard, bringing to the front step by step
@@ -212,5 +227,6 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
   (filtering, moving, Enter, Delete on games / others), the controller, status.json and the pipe (no titles anywhere). Two small
   real checks: a DWM thumbnail between two off-screen windows the test makes itself, and the real hook for 25 ms passing every
   key on. Files the test makes are deleted by name.
-- `--snap` writes `switcher-{default,search,fuzzy,grouped,compact,alttab,confirm,nomatch}`, `settings`, `settings-alttab-on`
-  and `notice`, each `-dark` / `-light`.
+- `--snap` writes `switcher-{default,search,fuzzy,grouped,compact,alttab,confirm,nomatch}` (1.2: `grouped-app`, `pinned`,
+  `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`), `settings`, `settings-narrow`,
+  `settings-alttab-on` and `notice`, each `-dark` / `-light`.

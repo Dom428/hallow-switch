@@ -53,6 +53,9 @@ namespace HallowSwitch
                 shot("closed", null, "hotkey", null, 1);
                 shot("closed-search", null, "hotkey", "notes", 1);
                 shot("closed-compact", p => p.Thumbnails = false, "hotkey", null, 1);
+                // 1.3: an app pinned from an earlier run (exe name only) and a hidden app (also an exe name) - Files leaves the list
+                c.S.PinnedApps.Add("terminal.exe"); c.S.HiddenApps.Add("files.exe");
+                shot("hidden", null, "hotkey", null, 1);
 
                 var sw = new SettingsWindow(c);
                 Snap.Save(sw, Path.Combine(dir, "settings-" + look + ".png"), 760, 0);

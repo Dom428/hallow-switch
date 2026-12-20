@@ -22,14 +22,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyProduct("Hallow Switch")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A better Alt+Tab: live thumbnails, type to search, most recently used first")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace HallowSwitch
 {
     public static class Program
     {
-        public const string Version = "1.2";
+        public const string Version = "1.3";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -325,13 +325,31 @@ namespace HallowSwitch
             var handles = list.Select(w => w.Handle).ToList();
             Mru.Seed(handles); seeded = true;
             Mru.Prune(new HashSet<IntPtr>(handles.Concat(new[] { IntPtr.Zero })));
-            var sorted = Mru.Sort(list);
+            var sorted = Visible(Mru.Sort(list));   // 1.3: hidden apps are left out
+            if (reasons != null && sorted.Count < list.Count) reasons["hidden app"] = list.Count - sorted.Count;
             WindowCount = sorted.Count;
             // 1.2: windows that closed since we last looked go on Recently closed; pinned windows go to the top
             NoteClosed(); Closed.Observe(sorted);
-            Pins.Prune(new HashSet<IntPtr>(handles));
-            return Pins.Apply(sorted);
+            Pins.Prune(new HashSet<IntPtr>(sorted.Select(w => w.Handle)));
+            return Pins.Apply(sorted, S.PinnedApps);
         }
+        // ---- 1.3: hidden apps and pinned apps (exe names only - never a window title)
+        public bool IsHidden(Win w) { var a = AppIds.Of(w); return a != null && S.HiddenApps.Contains(a); }
+        public List<Win> Visible(List<Win> list) { return S.HiddenApps.Count == 0 ? list : list.Where(w => !IsHidden(w)).ToList(); }
+        static string AppLabel(Win w, string exe) { return w != null && !string.IsNullOrEmpty(w.AppName) ? w.AppName : exe; }
+        // Ctrl+H: leave this window's app out of the list (saved as its exe name); a short message
+        public string HideApp(Win w)
+        {
+            if (w == null) return null;
+            var exe = AppIds.Of(w);
+            if (exe == null) return "Hallow Switch doesn't know which app that is, so it can't hide it.";
+            if (!S.HiddenApps.Contains(exe)) { if (S.HiddenApps.Count >= SwitchSettings.MaxApps) return "That's " + SwitchSettings.MaxApps + " hidden apps already - unhide one in Settings first."; S.HiddenApps.Add(exe); }
+            S.PinnedApps.Remove(exe); Pins.Forget(w.Handle);
+            S.Save(); WriteStatus(false);
+            return "Hid " + AppLabel(w, exe) + " - Settings can show it again";
+        }
+        public void UnhideApp(string exe) { if (exe != null && S.HiddenApps.Remove(exe)) { S.Save(); WriteStatus(false); } }
+        public void UnpinApp(string exe) { if (exe != null && S.PinnedApps.Remove(exe)) { S.Save(); WriteStatus(false); } }
         // ---- 1.2: recently closed windows and pins
         public int NoteClosed() { int n = Closed.Check(Source.Exists, Now()); if (n > 0) WriteStatus(false); return n; }
         // the real desktop: a light look every 3 s (IsWindow on the windows we know), and the open windows' titles every 15 s
@@ -350,7 +368,17 @@ namespace HallowSwitch
         public string TogglePin(Win w)
         {
             if (w == null) return null;
+            // 1.3: a pin also remembers the app (exe name) so its windows come first after a restart; unpinning forgets both
+            var exe = AppIds.Of(w);
+            if (Pins.IsPinned(w.Handle) || (exe != null && S.PinnedApps.Contains(exe)))
+            {
+                Pins.Forget(w.Handle);
+                if (exe != null && S.PinnedApps.Remove(exe)) S.Save();
+                WriteStatus(false);
+                return "Unpinned";
+            }
             var on = Pins.Toggle(w.Handle);
+            if (on == true && exe != null && !S.PinnedApps.Contains(exe) && S.PinnedApps.Count < WindowPins.Max) { S.PinnedApps.Add(exe); S.Save(); }
             WriteStatus(false);
             return on == null ? "You have " + WindowPins.Max + " pinned windows already - unpin one first." : on.Value ? "Pinned to the top" : "Unpinned";
         }
@@ -376,7 +404,8 @@ namespace HallowSwitch
                 GroupByMonitor = S.GroupByMonitor, Thumbnails = S.Thumbnails, ReleaseToSwitch = S.ReleaseToSwitch, AskForGames = S.AskBeforeClosingGames,
                 // 1.2
                 GroupByApp = S.GroupByApp, TogglePin = TogglePin, Reopen = Reopen, ClosedList = () => Closed, Now = () => Now(),
-                Reorder = l => Pins.Apply(l.OrderBy(w => Mru.Rank(w.Handle)).ToList()),
+                Reorder = l => Pins.Apply(Visible(l.OrderBy(w => Mru.Rank(w.Handle)).ToList()), S.PinnedApps),
+                HideApp = HideApp,   // 1.3
             };
             p.GroupByAppChanged = on => { S.GroupByApp = on; S.Save(); WriteStatus(false); };
             p.Said = msg => Flash("check", msg, 2);
@@ -578,12 +607,13 @@ namespace HallowSwitch
                 { "altTabSessions", sessions }, { "altTabGamePasses", passes }, { "altTabFallbacks", falls },
                 { "gameRunning", gameRunning }, { "groupByMonitor", S.GroupByMonitor }, { "thumbnails", S.Thumbnails },
                 { "groupByApp", S.GroupByApp }, { "pinnedWindows", Pins.Count }, { "recentlyClosed", Closed.Count }, { "reopened", Reopens },   // 1.2: counts only
+                { "hiddenApps", S.HiddenApps.Count }, { "pinnedApps", S.PinnedApps.Count },   // 1.3: counts only
                 { "trayHosted", hostedByHub }, { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)
         {
             if (SnapMode) return;
-            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens;
+            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count;
             if (!force && key == lastStatus) return; lastStatus = key;
             if (statusSoon == null) { statusSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) }; statusSoon.Tick += (s, e) => { statusSoon.Stop(); var json = StatusJson(); new Thread(() => Family.WriteStatus(json)) { IsBackground = true }.Start(); }; }
             statusSoon.Stop(); statusSoon.Start();

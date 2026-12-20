@@ -38,6 +38,7 @@ namespace HallowSwitch
         public Func<ClosedWin, string> Reopen;       // starts the app again -> error or null
         public Func<DateTime> Now = () => DateTime.Now;
         public Action<string> Said;
+        public Func<Win, string> HideApp;            // 1.3: Ctrl+H - leave this window's app out (saved as its exe name) -> a short message
         public const int MaxClosedShown = 4;
         readonly StackPanel closedPanel = new StackPanel { Margin = new Thickness(Pad, 2, Pad, 0) };
         public List<ClosedWin> ClosedShown = new List<ClosedWin>();
@@ -211,7 +212,7 @@ namespace HallowSwitch
             if (sel < 0 && Shown.Count > 0) sel = 0;
             Highlight();
             countText.Text = CountLine(filtered.Count);
-            hintText.Text = Mode == "alttab" ? "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc" : "Enter switch  ·  Del close  ·  Ctrl+P pin  ·  Ctrl+G group by app  ·  Esc";
+            hintText.Text = Mode == "alttab" ? "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc" : "Enter switch  ·  Del close  ·  Ctrl+P pin  ·  Ctrl+H hide app  ·  Ctrl+G group by app  ·  Esc";
             FillClosed(q);
             if (thumbs != null) thumbs.HideAllBut(new HashSet<IntPtr>(Shown.Select(w => w.Handle)));
             PlaceThumbsSoon();
@@ -266,6 +267,21 @@ namespace HallowSwitch
             tiles.Remove(w.Handle);   // its tile shows the pin
             var keep = w; Apply(false);
             int i = Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
+            return msg;
+        }
+        // 1.3: Ctrl+H / right-click: hide the selected window's app - its windows leave the list, the selection stays near where it was
+        public string HideSelected() { return HideWin(SelectedWin); }
+        public string HideWin(Win w)
+        {
+            if (w == null || HideApp == null) return null;
+            int at = Math.Max(0, sel);
+            var msg = HideApp(w);
+            if (msg != null && Said != null) Said(msg);
+            if (Reorder != null) all = Reorder(all);
+            foreach (var h in tiles.Keys.ToList()) if (!all.Any(x => x.Handle == h)) tiles.Remove(h);
+            initialSel = Math.Min(at, all.Count - 1);
+            Apply(false);
+            if (Shown.Count > 0) { sel = Math.Min(at, Shown.Count - 1); Highlight(); }
             return msg;
         }
         // Ctrl+G: group by app on / off (remembered)
@@ -342,6 +358,7 @@ namespace HallowSwitch
                     e.Handled = true; int at = Shown.IndexOf(tt.W); if (at >= 0) { sel = at; Highlight(); }
                     var m = new ContextMenu { PlacementTarget = tt.Root };
                     var pin = new MenuItem { Header = tt.W.Pinned ? "Unpin" : "Pin to the top", InputGestureText = "Ctrl+P" }; pin.Click += (o, a) => PinWin(tt.W); m.Items.Add(pin);
+                    if (HideApp != null) { var hd = new MenuItem { Header = "Hide this app", InputGestureText = "Ctrl+H" }; hd.Click += (o, a) => HideWin(tt.W); m.Items.Add(hd); }   // 1.3
                     var cl = new MenuItem { Header = "Close", InputGestureText = "Del" }; cl.Click += (o, a) => AskClose(tt.W); m.Items.Add(cl);
                     m.IsOpen = true;
                 };
@@ -453,6 +470,7 @@ namespace HallowSwitch
                 // 1.2
                 case Key.P: if (ctrl && !shift) { e.Handled = true; PinSelected(); } return;
                 case Key.G: if (ctrl && !shift) { e.Handled = true; ToggleGroupByApp(); } return;
+                case Key.H: if (ctrl && !shift) { e.Handled = true; HideSelected(); } return;   // 1.3
                 case Key.T: if (ctrl && shift) { e.Handled = true; var log = ClosedList == null ? null : ClosedList(); var newest = log == null ? null : log.Items.FirstOrDefault(); if (newest != null) DoReopen(newest); } return;
             }
             if (ctrl && key >= Key.D1 && key <= Key.D9) { e.Handled = true; int i = key - Key.D1; if (i < Shown.Count) Pick(Shown[i]); return; }

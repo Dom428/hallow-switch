@@ -1,8 +1,9 @@
-// Hallow Switch settings: %APPDATA%\HallowSwitch\settings.json (also status.json and crashes\ there). No window title or app
-// name is ever saved - the recently-used order lives in memory only.
+// Hallow Switch settings: %APPDATA%\HallowSwitch\settings.json (also status.json and crashes\ there). No window title is ever
+// saved - the recently-used order lives in memory only. 1.3: hidden and pinned apps are saved as exe names only (like "notepad.exe").
 // Developer tests: HALLOW_SWITCH_TESTDIR = the data folder; no hotkey, no keyboard hook, no foreground-window hook, no tray, no
 // update check, a made-up window list, and switching / closing only records what it would have done.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -33,6 +34,11 @@ namespace HallowSwitch
         [DataMember] public bool Thumbnails = true;             // live DWM thumbnails (off = icons and titles only, a compact list)
         [DataMember] public bool AskBeforeClosingGames = true;  // Delete on a game asks first
         [DataMember] public bool GroupByApp;                    // 1.2: headers per app (Ctrl+G in the switcher); off by default
+        // 1.3: exe names only (like "notepad.exe") - never a window title. Hidden apps are left out of the list (Ctrl+H); a pinned
+        // app's windows sort first, also after a restart (Ctrl+P)
+        [DataMember] public List<string> HiddenApps = new List<string>();
+        [DataMember] public List<string> PinnedApps = new List<string>();
+        public const int MaxApps = 50;
         // ---- family
         [DataMember] public bool UseHallowIcon = true;
         [DataMember] public bool UseHallowAccent = true;
@@ -43,7 +49,15 @@ namespace HallowSwitch
 
         [OnDeserializing] void Defaults(StreamingContext c) { ShowMinimized = true; ReleaseToSwitch = true; Thumbnails = true; AskBeforeClosingGames = true; UseHallowIcon = true; UseHallowAccent = true; Look = HallowSwitch.Look.Follow; }
 
-        public void Fix() { Look = HallowSwitch.Look.Normalize(Look); }
+        public void Fix() { Look = HallowSwitch.Look.Normalize(Look); HiddenApps = ExeList(HiddenApps); PinnedApps = ExeList(PinnedApps); }
+        // a clean list: exe names only, lower case, each once (anything that isn't a plain file name is dropped)
+        static List<string> ExeList(List<string> l)
+        {
+            var r = new List<string>();
+            if (l == null) return r;
+            foreach (var x in l) { var e = AppIds.Normalize(x); if (e != null && !r.Contains(e) && r.Count < MaxApps) r.Add(e); }
+            return r;
+        }
 
         static DataContractJsonSerializer Ser() { return new DataContractJsonSerializer(typeof(SwitchSettings), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }); }
         public static SwitchSettings Load()

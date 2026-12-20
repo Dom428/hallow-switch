@@ -3,6 +3,8 @@
 //   - pinned windows: your favourite windows go to the top of the list, in the order you pinned them, until they close;
 //   - recently closed windows: the title and app of windows that closed while Switch ran (newest first, at most 20), so you can
 //     start the app again. Only the app is started - a window's contents can't come back, and nothing about it was kept.
+// 1.3: a pin also remembers the window's app by its exe name (settings.json - the exe name only), so that app's windows sort first
+// again after a restart; hidden apps are exe names too.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,12 +28,37 @@ namespace HallowSwitch
         public void Forget(IntPtr h) { order.Remove(h); }
         public void Prune(ICollection<IntPtr> alive) { order.RemoveAll(h => !alive.Contains(h)); }
         // pinned windows first (in the order they were pinned), then the rest as they were; Order is renumbered
-        public List<Win> Apply(List<Win> list)
+        public List<Win> Apply(List<Win> list) { return Apply(list, null); }
+        // 1.3: then the windows of pinned apps (exe names, saved - in the order the apps were pinned, recently used inside each)
+        public List<Win> Apply(List<Win> list, IList<string> apps)
         {
             var pinned = order.Select(h => list.FirstOrDefault(w => w.Handle == h)).Where(w => w != null).ToList();
-            var r = pinned.Concat(list.Where(w => !order.Contains(w.Handle))).ToList();
-            for (int i = 0; i < r.Count; i++) { r[i].Order = i; r[i].Pinned = order.Contains(r[i].Handle); }
+            if (apps != null)
+                foreach (var a in apps.ToList())
+                    foreach (var w in list) if (!pinned.Contains(w) && AppIds.Of(w) == a) pinned.Add(w);
+            var r = pinned.Concat(list.Where(w => !pinned.Contains(w))).ToList();
+            for (int i = 0; i < r.Count; i++) { r[i].Order = i; r[i].Pinned = i < pinned.Count; }
             return r;
+        }
+    }
+
+    // 1.3: an app is known by its exe name only ("notepad.exe", lower case) - that's all that is ever saved about it
+    public static class AppIds
+    {
+        public static string Of(Win w)
+        {
+            if (w == null) return null;
+            if (!string.IsNullOrEmpty(w.ExePath)) { try { return Normalize(System.IO.Path.GetFileName(w.ExePath)); } catch { } }
+            return Normalize(w.ProcessName);
+        }
+        // a plain file name, lower case, ending in .exe; null for anything else (a path, a title-like text, nothing)
+        public static string Normalize(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            var n = name.Trim().ToLowerInvariant();
+            if (n.IndexOfAny(new[] { '\\', '/', ':', '"', '<', '>', '|', '?', '*' }) >= 0 || n.Length > 120) return null;
+            if (!n.EndsWith(".exe", StringComparison.Ordinal)) n += ".exe";
+            return n.Length > 4 ? n : null;
         }
     }
 

@@ -21,7 +21,9 @@ namespace HallowSwitch.Tests
         {
             api = FakeWinApi.Sample(); var src = new FakeWindowSource(api);
             acts = new RecordingActions(); foreach (var w in api.Windows) acts.Alive.Add(w.H);
-            return new Controller(false, src, acts, new FakeProcesses());
+            var c = new Controller(false, src, acts, new FakeProcesses());
+            c.S.PinnedApps.Clear(); c.S.HiddenApps.Clear();   // 1.3: pinned apps are saved - each 1.2 test starts without any
+            return c;
         }
         static void AddWriter(FakeWinApi api, string title) { api.Add(title, w => { w.App = "Writer"; w.Process = "writer"; w.Kind = 1; w.Pid = 301; }); }
 

@@ -1,5 +1,6 @@
 // Hallow Switch - Settings: the hotkey, "Replace Alt+Tab" (opt-in, with why it's off by default), the list, the look, about.
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -26,6 +27,16 @@ namespace HallowSwitch
             Build();
         }
         public void Rebuild() { Ui.Prepare(this); Build(); }
+
+        // 1.3: one pinned / hidden app - an icon, its exe name and a button
+        FrameworkElement AppRow(string icon, string exe, string button, string tip, Action click)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var b = Ui.Ghost(button, tip, click); DockPanel.SetDock(b, Dock.Right); row.Children.Add(b);
+            var ic = Icons.Make(icon, 12, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); row.Children.Add(ic);
+            row.Children.Add(new TextBlock { Text = exe, Foreground = Ui.Res("Text"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            return row;
+        }
 
         public void Build()
         {
@@ -96,8 +107,18 @@ namespace HallowSwitch
             li.Children.Add(Ui.Switch("Show windows on other virtual desktops", s.AllDesktops, v => { s.AllDesktops = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Ask before closing a game with Delete", s.AskBeforeClosingGames, v => { s.AskBeforeClosingGames = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
-            li.Children.Add(Ui.Small("Pin a window to the top with Ctrl+P (or right-click it) in the switcher" + (c.Pins.Count > 0 ? " - " + c.Pins.Count + " pinned now" : "") + ". Pins last while the window is open; like the rest of the list they're never saved."));
             page.Children.Add(Ui.Card(li));
+
+            // ---- 1.3: pinned and hidden apps - saved as exe names only (like notepad.exe), never a window title
+            var ha = new StackPanel();
+            ha.Children.Add(Ui.Label("PINNED APPS"));
+            if (s.PinnedApps.Count == 0) ha.Children.Add(Ui.Small("Pin a window to the top with Ctrl+P (or right-click it) in the switcher. Its app is remembered too, so after a restart that app's windows come first again."));
+            foreach (var x in s.PinnedApps.ToList()) { var exe = x; ha.Children.Add(AppRow("thumbtack", exe, "Unpin", "Its windows go back to the recently-used order", () => { c.UnpinApp(exe); Build(); })); }
+            var hl = Ui.Label("HIDDEN APPS"); hl.Margin = new Thickness(hl.Margin.Left, 14, hl.Margin.Right, hl.Margin.Bottom); ha.Children.Add(hl);
+            if (s.HiddenApps.Count == 0) ha.Children.Add(Ui.Small("Hide an app from the switcher with Ctrl+H (or right-click one of its windows). Its windows stay open - they just aren't in the list."));
+            foreach (var x in s.HiddenApps.ToList()) { var exe = x; ha.Children.Add(AppRow("eye-slash", exe, "Unhide", "Show its windows in the switcher again", () => { c.UnhideApp(exe); Build(); })); }
+            ha.Children.Add(Ui.Small("Saved by the app's exe name only (like notepad.exe) - never a window title." + (c.Pins.Count > 0 ? " " + c.Pins.Count + (c.Pins.Count == 1 ? " window" : " windows") + " pinned now." : "")));
+            page.Children.Add(Ui.Card(ha));
 
             // ---- 1.2: recently closed windows (memory only); Open app starts the app again - a window's contents can't come back
             var rc = new StackPanel();

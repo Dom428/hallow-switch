@@ -1,4 +1,10 @@
-HALLOW SWITCH 1.2 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.3 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.3
+- Hide apps from the switcher: Ctrl+H (or right-click a window > Hide this app). Settings > Hidden apps has an Unhide button.
+- Pins survive a restart: a pin also remembers its app, so that app's windows come first again after a restart.
+  Ctrl+P again (or Settings > Pinned apps > Unpin) forgets it.
+- Both are saved as exe names only (like notepad.exe) - never a window title.
 
 WHAT'S NEW IN 1.2
 - Group windows by app: Ctrl+G in the switcher (or Settings) - each app's windows together, side by side.
@@ -32,7 +38,8 @@ REPLACE ALT+TAB (off by default)
   Windows' own Alt+Tab opens instead; after three failures in a row it switches itself off until the next start.
 
 PRIVACY
-- Window titles never leave Hallow Switch: not saved, not in status.json, not over the Hallow family pipe.
+- Window titles never leave Hallow Switch: not saved, not in status.json, not over the Hallow family pipe. Hidden and
+  pinned apps are saved as exe names only.
 - Crash reports stay on this PC (Settings > About > Crash reports) with your user folder scrubbed out.
 
 UNINSTALL
