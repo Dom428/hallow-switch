@@ -26,6 +26,10 @@ namespace HallowSwitch
         void AltDance(Action inside);
         void SwitchTo(IntPtr h);
         bool PostClose(IntPtr h);
+        // 1.4: move to another display (Shift+arrows)
+        List<MonitorArea> MonitorAreas();     // MonitorMath.Order: the primary first, then left to right
+        WinPlace GetPlace(IntPtr h);          // null = gone
+        bool SetPlace(IntPtr h, WinPlace p);
     }
 
     public static class Front
@@ -84,6 +88,46 @@ namespace HallowSwitch
         }
         public void SwitchTo(IntPtr h) { Native.SwitchToThisWindow(h, true); }
         public bool PostClose(IntPtr h) { return Native.PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }   // WM_CLOSE
+
+        // ---- 1.4: move to another display
+        public List<MonitorArea> MonitorAreas()
+        {
+            var l = new List<MonitorArea>();
+            Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref Native.RECT r, IntPtr lp) =>
+            {
+                var mi = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MONITORINFO)) };
+                if (Native.GetMonitorInfo(m, ref mi)) l.Add(new MonitorArea { Bounds = mi.rcMonitor, Work = mi.rcWork });
+                return true;
+            }, IntPtr.Zero);
+            return MonitorMath.Order(l);
+        }
+        static bool ToolWindow(IntPtr h) { return (Native.GetWindowLong(h, -20) & 0x80) != 0; }   // its placement is in screen coordinates
+        public WinPlace GetPlace(IntPtr h)
+        {
+            if (!Native.IsWindow(h)) return null;
+            var wp = new Native.WINDOWPLACEMENT { length = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT)) };
+            if (!Native.GetWindowPlacement(h, ref wp)) return null;
+            var mons = MonitorAreas();
+            var p = new WinPlace { Maximized = Native.IsZoomed(h), Minimized = Native.IsIconic(h) };
+            Native.RECT actual; bool hasActual = Native.GetWindowRect(h, out actual);
+            if (!p.Maximized && !p.Minimized && hasActual) p.Rect = actual;   // as it is now (also a window snapped to half the screen)
+            else p.Rect = ToolWindow(h) ? wp.rcNormalPosition : MonitorMath.WorkspaceToScreen(wp.rcNormalPosition, MonitorMath.Primary(mons));
+            if (hasActual && !p.Minimized) p.Monitor = MonitorMath.IndexOf(actual, mons);
+            return p;
+        }
+        public bool SetPlace(IntPtr h, WinPlace p)
+        {
+            if (p == null || !Native.IsWindow(h)) return false;
+            if (!p.Maximized && !p.Minimized)
+                return Native.SetWindowPos(h, IntPtr.Zero, p.Rect.Left, p.Rect.Top, p.Rect.Width, p.Rect.Height, 0x0004 | 0x0010 | 0x0200);   // SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER
+            // maximized / minimized: move where it restores to, and Windows maximizes it on that display again
+            var wp = new Native.WINDOWPLACEMENT { length = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT)) };
+            if (!Native.GetWindowPlacement(h, ref wp)) return false;
+            wp.rcNormalPosition = ToolWindow(h) ? p.Rect : MonitorMath.ScreenToWorkspace(p.Rect, MonitorMath.Primary(MonitorAreas()));
+            wp.showCmd = p.Minimized ? 7 : 3;   // SW_SHOWMINNOACTIVE (stays minimized) | SW_SHOWMAXIMIZED
+            wp.flags = wp.flags & 0x2;          // keep WPF_RESTORETOMAXIMIZED only
+            return Native.SetWindowPlacement(h, ref wp);
+        }
     }
 
     // tests and test mode: records what would have happened; RefuseUntil decides which step "works"
@@ -113,5 +157,23 @@ namespace HallowSwitch
         public void SwitchTo(IntPtr h) { Log.Add("switchto"); if (WorksAt == "switchto") Fg = h; }
         public readonly List<IntPtr> Closed = new List<IntPtr>();
         public bool PostClose(IntPtr h) { Log.Add("close"); Closed.Add(h); return true; }
+
+        // 1.4: two made-up 1920x1080 displays side by side (a 40 px taskbar at the bottom); places are only written down here
+        public List<MonitorArea> Mons = new List<MonitorArea> { new MonitorArea(0, 0, 1920, 1080, 40), new MonitorArea(1920, 0, 3840, 1080, 40) };
+        public readonly Dictionary<IntPtr, WinPlace> Places = new Dictionary<IntPtr, WinPlace>();
+        public readonly List<KeyValuePair<IntPtr, WinPlace>> Moved = new List<KeyValuePair<IntPtr, WinPlace>>();
+        public List<MonitorArea> MonitorAreas() { return Mons; }
+        public WinPlace GetPlace(IntPtr h)
+        {
+            if (!Alive.Contains(h)) return null;
+            WinPlace p; if (Places.TryGetValue(h, out p)) return p;
+            return new WinPlace { Rect = new Native.RECT { Left = 192, Top = 104, Right = 1152, Bottom = 728 }, Minimized = Minimized.Contains(h) };
+        }
+        public bool SetPlace(IntPtr h, WinPlace p)
+        {
+            Log.Add("move");
+            if (!Alive.Contains(h) || p == null) return false;
+            Places[h] = p; Moved.Add(new KeyValuePair<IntPtr, WinPlace>(h, p)); return true;
+        }
     }
 }

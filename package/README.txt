@@ -1,4 +1,12 @@
-HALLOW SWITCH 1.3 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.4 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.4
+- Same-app cycling: Alt+Shift+` shows only the windows of the app in front (like macOS). Tap it again for the app's
+  next window, let go of Alt to switch; Alt+` on its own shows every window again. On by default (Settings can turn it off).
+- Close all of an app: Shift+Delete closes every window of the selected app - it asks first, and each window just gets
+  a normal close (the app can still ask to save). Never offered for games or Hallow apps.
+- Move to another display: Shift+arrows move the selected window to the display that way, keeping its place and size
+  relative to the screen; a maximized window is maximized again there. Games are left alone.
 
 WHAT'S NEW IN 1.3
 - Hide apps from the switcher: Ctrl+H (or right-click a window > Hide this app). Settings > Hidden apps has an Unhide button.
@@ -26,6 +34,7 @@ SWITCHING
 - Every open app window, most recently used first, with a live thumbnail (drawn by Windows - no screenshots), its icon
   and title. Type to search titles and app names (fuzzy: "inbx" finds Inbox).
 - Arrows / Tab move, Enter switches, Ctrl+1..9 switches to that one, Delete closes the window (asks first for a game),
+  Shift+Delete closes all of that app's windows (asks first), Shift+arrows move it to another display,
   Esc closes the switcher. Click to switch, middle-click to close.
 - Quick switching: hold Alt, tap ` to move along, let go of Alt to switch.
 - Settings: group by monitor, show / hide minimized windows, windows on other virtual desktops, thumbnails on / off.

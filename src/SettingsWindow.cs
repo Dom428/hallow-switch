@@ -70,6 +70,11 @@ namespace HallowSwitch
             if (c.HotkeyProblem != null) hk.Children.Add(Warn(c.HotkeyProblem));
             hk.Children.Add(Ui.Small("The default is Alt+` - the key under Esc. Windows doesn't use it, and neither do the other Hallow apps (Find has Alt+Space, Capture Ctrl+PrtSc, Mixer Ctrl+Alt+PageUp / PageDown / M). Tap it to open the switcher and type to search; or hold Alt, tap ` to move along, and let go of Alt to switch."));
             hk.Children.Add(Ui.Switch("Let go of Alt to switch (after tapping the hotkey more than once)", s.ReleaseToSwitch, v => { s.ReleaseToSwitch = v; c.SettingChanged(); }));
+            // 1.4: same-app cycling on Shift + the hotkey
+            var same = string.IsNullOrEmpty(c.SameAppHotkeyActive) ? "Alt+Shift+`" : c.SameAppHotkeyActive;
+            hk.Children.Add(Ui.Switch(same + " shows only the windows of the app in front (like macOS)", s.SameAppKey, v => { c.SetSameAppKey(v); Build(); }));
+            if (s.SameAppKey && c.SameAppHotkeyProblem != null) hk.Children.Add(Warn(c.SameAppHotkeyProblem));
+            if (s.SameAppKey) { var tip = Ui.Small("Let go of Alt and you are in the app's previous window; tap it again for its next one, or the hotkey on its own for every window."); tip.Margin = new Thickness(52, -2, 0, 4); hk.Children.Add(tip); }
             page.Children.Add(Ui.Card(hk));
 
             // ---- Replace Alt+Tab
@@ -107,6 +112,8 @@ namespace HallowSwitch
             li.Children.Add(Ui.Switch("Show windows on other virtual desktops", s.AllDesktops, v => { s.AllDesktops = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Ask before closing a game with Delete", s.AskBeforeClosingGames, v => { s.AskBeforeClosingGames = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
+            var moreKeys = Ui.Small("In the switcher, Shift+Delete closes every window of the selected app (it asks first - never for a game or a Hallow app, and each window just gets a normal close). " + (c.MonitorCount > 1 ? "Shift+arrows move the selected window to another display." : "With more than one display, Shift+arrows move the selected window to another one."));   // 1.4
+            moreKeys.Margin = new Thickness(0, 8, 0, 0); li.Children.Add(moreKeys);
             page.Children.Add(Ui.Card(li));
 
             // ---- 1.3: pinned and hidden apps - saved as exe names only (like notepad.exe), never a window title

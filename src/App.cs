@@ -22,14 +22,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyProduct("Hallow Switch")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A better Alt+Tab: live thumbnails, type to search, most recently used first")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace HallowSwitch
 {
     public static class Program
     {
-        public const string Version = "1.3";
+        public const string Version = "1.4";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -186,7 +186,7 @@ namespace HallowSwitch
         {
             if (Paths.TestMode) Notice.Log = msg => { try { File.AppendAllText(Path.Combine(Paths.Dir, "notice.log"), DateTime.Now.ToString("HH:mm:ss") + " " + msg + Environment.NewLine); } catch { } };
             if (!Paths.TestMode) { SetupTray(); WatchForeground(); WatchClosed(); }
-            hotkeys = new HotkeyHost(); hotkeys.Pressed += () => ui.BeginInvoke(new Action(OnHotkey)); ApplyHotkey();
+            hotkeys = new HotkeyHost(); hotkeys.Pressed += () => ui.BeginInvoke(new Action(OnHotkey)); hotkeys.PressedSameApp += () => ui.BeginInvoke(new Action(OnSameAppHotkey)); ApplyHotkey();
             Family.Serve("Switch", Command);
             var games = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; games.Tick += (s, e) => CheckGames(); games.Start(); CheckGames();
             var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += (s, e) => ApplyLook(false); look.Start();
@@ -307,10 +307,12 @@ namespace HallowSwitch
             {
                 case KeyAction.Next: Popup.Move(1); break;
                 case KeyAction.Prev: Popup.Move(-1); break;
-                case KeyAction.Left: case KeyAction.Right: case KeyAction.Up: case KeyAction.Down: Popup.MoveGrid(a); break;
+                // 1.4: the hook only says "an arrow" / "Delete"; Shift held (read, not hooked) makes it a move / close-all, like in the popup
+                case KeyAction.Left: case KeyAction.Right: case KeyAction.Up: case KeyAction.Down:
+                    if (Source.MonitorCount > 1 && Native.ShiftHeld()) Popup.MoveSelected(a); else Popup.MoveGrid(a); break;
                 case KeyAction.Commit: if (Popup.Confirming) Popup.HideNow(); else Popup.Commit(); break;
                 case KeyAction.Cancel: Popup.HideNow(); break;
-                case KeyAction.Close: Popup.CloseSelected(); break;
+                case KeyAction.Close: if (!Popup.Confirming && Native.ShiftHeld()) Popup.AskCloseSelectedApp(); else Popup.CloseSelected(); break;
             }
         }
 
@@ -406,7 +408,9 @@ namespace HallowSwitch
                 GroupByApp = S.GroupByApp, TogglePin = TogglePin, Reopen = Reopen, ClosedList = () => Closed, Now = () => Now(),
                 Reorder = l => Pins.Apply(Visible(l.OrderBy(w => Mru.Rank(w.Handle)).ToList()), S.PinnedApps),
                 HideApp = HideApp,   // 1.3
+                CloseAppWindows = l => CloseApp(l), MoveToDisplay = MoveToDisplay,   // 1.4
             };
+            p.Note = msg => Flash("circle-info", msg, 3.5);
             p.GroupByAppChanged = on => { S.GroupByApp = on; S.Save(); WriteStatus(false); };
             p.Said = msg => Flash("check", msg, 2);
             p.MonitorName = i => Grouping.MonitorName(i, Source.MonitorCount);
@@ -421,6 +425,7 @@ namespace HallowSwitch
             if (Popup == null) Popup = MakePopup();
             Popup.Monitors = Source.MonitorCount;
             Popup.CycleKey = hotkeys == null ? new Hotkey() : hotkeys.Key;
+            Popup.SameAppKey = hotkeys == null ? new Hotkey() : hotkeys.SameAppKey;
             // like Alt+Tab: the window you're in is first, so the one before it starts selected (1.2: in recently-used order, so
             // pinned windows on top don't change which one that is)
             var mru = list.OrderBy(w => Mru.Rank(w.Handle)).ToList();
@@ -430,13 +435,50 @@ namespace HallowSwitch
             if (ShowsWindows) Popup.ShowOn(front, mode == "hotkey");
             WriteStatus(false);
         }
+        // 1.4: Alt+Shift+` - only the windows of the app in front, most recently used first (its previous window starts selected).
+        // No app known (the desktop is in front, say): the whole switcher. Returns false then.
+        public bool ShowSameApp(int dir)
+        {
+            if (exiting) return false;
+            var front = SnapMode || Source.Fake ? IntPtr.Zero : Native.GetForegroundWindow();
+            var list = CurrentList(null);
+            var plan = SameApp.Plan(list.OrderBy(w => Mru.Rank(w.Handle)).ToList(), front, dir);
+            if (plan == null) { ShowSwitcher("hotkey", dir); return false; }
+            if (Popup == null) Popup = MakePopup();
+            Popup.Monitors = Source.MonitorCount;
+            Popup.CycleKey = hotkeys == null ? new Hotkey() : hotkeys.Key;
+            Popup.SameAppKey = hotkeys == null ? new Hotkey() : hotkeys.SameAppKey;
+            Popup.FillSameApp(plan, "hotkey");
+            if (ShowsWindows) Popup.ShowOn(front, true);
+            SameAppOpens++; WriteStatus(false);
+            return true;
+        }
+        public int SameAppOpens, AppCloses, DisplayMoves;   // 1.4: counts for status.json
         public void OnHotkey()
         {
             if (!ShowsWindows || exiting) return;
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-            if (Popup != null && Popup.Showing) { Popup.Cycle(shift ? -1 : 1); return; }
-            if (Popup != null && (DateTime.UtcNow - Popup.HiddenAt).TotalMilliseconds < 200) return;
-            ShowSwitcher("hotkey", 1);
+            bool showing = Popup != null && Popup.Showing;
+            if (!showing && Popup != null && (DateTime.UtcNow - Popup.HiddenAt).TotalMilliseconds < 200) return;
+            switch (SameApp.OnKey(showing, showing && Popup.SameAppName != null, false))
+            {
+                case SameApp.Press.Widen: Popup.Widen(CurrentList(null)); return;
+                case SameApp.Press.Next: Popup.Cycle(shift ? -1 : 1); return;   // Shift arrives here only when the same-app key is off
+                case SameApp.Press.Open: ShowSwitcher("hotkey", 1); return;
+            }
+        }
+        // 1.4: the same-app key (Alt+Shift+`): opens one app's windows; again = the next of them; in the full list = back one, as before
+        public void OnSameAppHotkey()
+        {
+            if (!ShowsWindows || exiting) return;
+            bool showing = Popup != null && Popup.Showing;
+            if (!showing && Popup != null && (DateTime.UtcNow - Popup.HiddenAt).TotalMilliseconds < 200) return;
+            switch (SameApp.OnKey(showing, showing && Popup.SameAppName != null, true))
+            {
+                case SameApp.Press.OpenSameApp: ShowSameApp(1); return;
+                case SameApp.Press.Next: Popup.Cycle(1); return;
+                case SameApp.Press.Prev: Popup.Cycle(-1); return;
+            }
         }
         public string LastSwitch;   // which step worked (tests / status); never which window
         public void SwitchTo(Win w)
@@ -453,6 +495,45 @@ namespace HallowSwitch
             if (w == null) return;
             if (Front.Close(Actions, w.Handle)) { Closes++; Mru.Forget(w.Handle); WinIcons.Forget(w.Handle); WriteStatus(false); }
         }
+        // 1.4: Shift+Delete, after the question: the same polite WM_CLOSE to each window of the app - never a killed process. The plan is
+        // made again here so a game or a Hallow app can never slip through, whatever the caller handed in.
+        public int CloseApp(List<Win> windows)
+        {
+            if (windows == null || windows.Count == 0) return 0;
+            var plan = CloseAll.Plan(windows, windows[0], IsGameWindow);
+            if (plan.Refused != null) { Flash("circle-info", plan.Refused, 3.5); return 0; }
+            int n = 0;
+            foreach (var w in plan.Windows) { if (Front.Close(Actions, w.Handle)) { n++; Closes++; Mru.Forget(w.Handle); WinIcons.Forget(w.Handle); } }
+            if (n > 0) AppCloses++;
+            WriteStatus(false);
+            return n;
+        }
+        // 1.4: Shift+arrows - the selected window to the display that way: the same relative place and size there, and a maximized
+        // window is maximized again on the new display. Games are left alone. -> what happened (also shown as a notice)
+        public string MoveToDisplay(Win w, KeyAction dir)
+        {
+            if (w == null) return null;
+            string msg = MoveMessage(w, dir);
+            Flash(msg.StartsWith("Moved") ? "check" : "circle-info", msg, 2.5);
+            return msg;
+        }
+        string MoveMessage(Win w, KeyAction dir)
+        {
+            if (w.IsGame || IsGameWindow(w)) return "Games are left where they are - move it with the game's own display setting.";
+            if (w.OtherDesktop) return "That window is on another virtual desktop - switch to it first.";
+            List<MonitorArea> mons; try { mons = Actions.MonitorAreas(); } catch { mons = new List<MonitorArea>(); }
+            if (mons.Count < 2) return "There's only one display.";
+            var cur = Actions.GetPlace(w.Handle);
+            if (cur == null) return "That window has closed.";
+            var plan = MonitorMath.Plan(cur, mons, dir);
+            if (plan == null) return "There's no display that way.";
+            if (!Actions.SetPlace(w.Handle, plan.Place)) return "Windows didn't let Hallow Switch move that window (it may be running as administrator).";
+            w.Monitor = plan.To; DisplayMoves++; WriteStatus(false);
+            return "Moved to " + Grouping.MonitorName(plan.To, mons.Count);
+        }
+        public string SameAppHotkeyActive { get { return hotkeys == null ? (Paths.TestMode || !S.SameAppKey ? "" : "Alt+Shift+`") : hotkeys.SameAppActive; } }
+        public string SameAppHotkeyProblem { get { return hotkeys == null ? null : hotkeys.SameAppProblem; } }
+        public void SetSameAppKey(bool on) { S.SameAppKey = on; S.Save(); ApplyHotkey(); }
         public int MonitorCount { get { return Source.MonitorCount; } }
         // settings that change how the popup looks: a fresh popup next time
         public void SettingChanged()
@@ -467,7 +548,7 @@ namespace HallowSwitch
         public string HotkeyActive { get { return hotkeys == null ? (Paths.TestMode ? "" : Hotkeys.Default) : hotkeys.Active; } }
         public string HotkeyProblem { get { return hotkeys == null ? null : hotkeys.Problem; } }
         public bool HotkeyFallback { get { return hotkeys != null && hotkeys.UsedFallback; } }
-        public void ApplyHotkey() { if (hotkeys == null) return; hotkeys.Apply(S.Hotkey); WriteStatus(false); }
+        public void ApplyHotkey() { if (hotkeys == null) return; hotkeys.Apply(S.Hotkey); hotkeys.ApplySameApp(S.SameAppKey); WriteStatus(false); }
         public void SuspendHotkey() { if (hotkeys != null) hotkeys.Clear(); }
         public void SetHotkey(string key) { S.Hotkey = key; S.Save(); ApplyHotkey(); }
 
@@ -608,12 +689,13 @@ namespace HallowSwitch
                 { "gameRunning", gameRunning }, { "groupByMonitor", S.GroupByMonitor }, { "thumbnails", S.Thumbnails },
                 { "groupByApp", S.GroupByApp }, { "pinnedWindows", Pins.Count }, { "recentlyClosed", Closed.Count }, { "reopened", Reopens },   // 1.2: counts only
                 { "hiddenApps", S.HiddenApps.Count }, { "pinnedApps", S.PinnedApps.Count },   // 1.3: counts only
+                { "sameAppHotkey", SameAppHotkeyActive }, { "sameAppOpens", SameAppOpens }, { "appCloses", AppCloses }, { "displayMoves", DisplayMoves },   // 1.4: counts only
                 { "trayHosted", hostedByHub }, { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)
         {
             if (SnapMode) return;
-            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count;
+            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count + "|" + SameAppHotkeyActive + "|" + SameAppOpens + "|" + AppCloses + "|" + DisplayMoves;
             if (!force && key == lastStatus) return; lastStatus = key;
             if (statusSoon == null) { statusSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) }; statusSoon.Tick += (s, e) => { statusSoon.Stop(); var json = StatusJson(); new Thread(() => Family.WriteStatus(json)) { IsBackground = true }.Start(); }; }
             statusSoon.Stop(); statusSoon.Start();

@@ -26,6 +26,7 @@ namespace HallowSwitch
                     p.SizeFor(1920, 1040);
                     if (text != null) p.Text = text;
                     if (name == "confirm") { p.Select(p.Shown.FindIndex(w => w.IsGame)); p.AskClose(p.SelectedWin); }
+                    if (name == "closeall") { p.Select(p.Shown.FindIndex(w => w.ProcessName == "writer")); p.AskCloseSelectedApp(); }   // 1.4
                     Snap.Save(p, Path.Combine(dir, "switcher-" + name + "-" + look + ".png"), p.Width, 0);
                     p.Close();
                 };
@@ -43,6 +44,16 @@ namespace HallowSwitch
                 api.Windows.Insert(3, new FakeWin { H = new IntPtr(0x9010), Title = "Trip plan - Writer", App = "Writer", Process = "writer", Kind = 1, Color = "#3E6FD8", Pid = 214 });
                 var t0 = new DateTime(2026, 11, 28, 21, 0, 0); c.Now = () => t0;
                 shot("grouped-app", p => p.GroupByApp = true, "hotkey", null, 1);
+                // 1.4: Alt+Shift+` - only Writer's two windows; Shift+Delete's question for them
+                foreach (var compact in new[] { false, true })
+                {
+                    var p = c.MakePopup(); p.Monitors = c.MonitorCount; p.Thumbnails = !compact;
+                    var plan = SameApp.Plan(c.CurrentList(null).OrderBy(w => c.Mru.Rank(w.Handle)).ToList(), IntPtr.Zero, 1);
+                    p.FillSameApp(plan, "hotkey"); p.SizeFor(1920, 1040);
+                    Snap.Save(p, Path.Combine(dir, "switcher-sameapp" + (compact ? "-compact-" : "-") + look + ".png"), p.Width, 0);
+                    p.Close();
+                }
+                shot("closeall", null, "hotkey", null, 1);
                 var l0 = c.CurrentList(null);
                 c.Pins.Toggle(l0.First(w => w.Title == "Terminal").Handle); c.Pins.Toggle(l0.First(w => w.Title.StartsWith("Inbox")).Handle);
                 shot("pinned", null, "hotkey", null, 1);

@@ -109,6 +109,12 @@ namespace HallowSwitch
             { "Ctrl+Alt+PageUp", "Hallow Mixer" }, { "Ctrl+Alt+PageDown", "Hallow Mixer" }, { "Ctrl+Alt+Up", "Hallow Mixer" }, { "Ctrl+Alt+Down", "Hallow Mixer" },
             { "Ctrl+Alt+M", "Hallow Mixer" }, { "Ctrl+Alt+O", "Hallow Mixer" }, { "Ctrl+Alt+V", "Hallow Capture" }, { "Ctrl+PrtSc", "Hallow Capture" },
             { "Ctrl+Shift+PrtSc", "Hallow Capture" }, { "Ctrl+Alt+PrtSc", "Hallow Capture" }, { "Ctrl+Alt+P", "Hallow Clips" } };
+        // 1.4: the same-app key for a switcher key: the same key with Shift added (none if it has Shift already)
+        public static Hotkey SameAppFor(Hotkey k)
+        {
+            if (k.IsNone || (k.Mods & Hotkey.Shift) != 0) return new Hotkey();
+            return new Hotkey(k.Mods | Hotkey.Shift, k.Vk);
+        }
         public static string FamilyClash(string key)
         {
             string app; if (Family.TryGetValue(key ?? "", out app)) return key + " is " + app + "'s";
@@ -145,12 +151,17 @@ namespace HallowSwitch
     {
         [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        readonly HwndSource src; bool registered;
+        readonly HwndSource src; bool registered, registered2;
         public string Active;        // the key that works now ("" = none)
         public bool UsedFallback;    // Alt+` was taken (or can't be used on this keyboard), Ctrl+Alt+` is used
         public string Problem;       // what to say in Settings (null = all good)
         public Hotkey Key;           // the registered one
         public event Action Pressed;
+        // 1.4: same-app cycling - Shift + the switcher key (Alt+Shift+` by default) on a second id
+        public string SameAppActive = "";   // "" = none
+        public string SameAppProblem;       // null = fine (or switched off)
+        public Hotkey SameAppKey;
+        public event Action PressedSameApp;
         // tests: pretend these keys are held by another app (so the fallback can be tested without registering anything)
         public static Func<Hotkey, bool> TryRegisterForTests;
         public HotkeyHost()
@@ -162,16 +173,31 @@ namespace HallowSwitch
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled)
         {
             if (msg == 0x0312 && wp.ToInt32() == 1) { handled = true; var p = Pressed; if (p != null) p(); }
+            if (msg == 0x0312 && wp.ToInt32() == 2) { handled = true; var p2 = PressedSameApp; if (p2 != null) p2(); }
             return IntPtr.Zero;
         }
-        bool Try(Hotkey hk)
+        bool Try(Hotkey hk) { return Try(hk, 1); }
+        bool Try(Hotkey hk, int id)
         {
             if (hk.IsNone || Hotkeys.Refuse(hk) != null) return false;
             if (TryRegisterForTests != null) return TryRegisterForTests(hk);
             if (src == null) return false;
-            registered = RegisterHotKey(src.Handle, 1, hk.Mods | Hotkey.NoRepeat, hk.Vk);
-            return registered;
+            bool ok = RegisterHotKey(src.Handle, id, hk.Mods | Hotkey.NoRepeat, hk.Vk);
+            if (id == 1) registered = ok; else registered2 = ok;
+            return ok;
         }
+        // 1.4: Shift + the key in use now (after Apply). Nothing when off, when there's no key, or when the key already has Shift.
+        public void ApplySameApp(bool on)
+        {
+            ClearSameApp(); SameAppActive = ""; SameAppProblem = null; SameAppKey = new Hotkey();
+            if (!on || Key.IsNone) return;
+            if (src == null && TryRegisterForTests == null) return;
+            var s = Hotkeys.SameAppFor(Key);
+            if (s.IsNone) { SameAppProblem = Key + " already uses Shift, so there's no same-app key - pick a key without Shift for that."; return; }
+            if (Try(s, 2)) { SameAppActive = s.ToString(); SameAppKey = s; return; }
+            SameAppProblem = s + " is taken by another app (or can't be used on this keyboard), so same-app cycling has no key.";
+        }
+        public void ClearSameApp() { if (src != null && registered2) UnregisterHotKey(src.Handle, 2); registered2 = false; }
         // wanted: null = the default (Alt+`, else Ctrl+Alt+`), "" = no hotkey, else that key
         public void Apply(string wanted)
         {
@@ -194,7 +220,7 @@ namespace HallowSwitch
             if (Try(hk)) { Active = hk.ToString(); Key = hk; return; }
             Problem = hk + " is taken by another app - pick another key.";
         }
-        public void Clear() { if (src != null && registered) UnregisterHotKey(src.Handle, 1); registered = false; }
+        public void Clear() { if (src != null && registered) UnregisterHotKey(src.Handle, 1); registered = false; ClearSameApp(); }
         public void Dispose() { Clear(); if (src != null) src.Dispose(); }
     }
 }

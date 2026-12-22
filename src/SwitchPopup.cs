@@ -1,7 +1,8 @@
 // Hallow Switch - the switcher: a grid of open windows (most recently used first) with live thumbnails, app icon and title; type to
 // search; optional headers per monitor. Keys: arrows / Tab move, Enter switches, Delete closes (asks first for a game), Ctrl+1..9
 // switches to that one, Esc closes the switcher; a click switches, a middle-click closes. Hold Alt and tap the hotkey again to move,
-// let go of Alt to switch (like Alt+Tab).
+// let go of Alt to switch (like Alt+Tab). 1.4: one app's windows only (Alt+Shift+`), Shift+Delete closes all of an app (asks first),
+// Shift+arrows move the selected window to another display.
 // The window is not layered (AllowsTransparency off) - DWM thumbnails are only drawn into ordinary windows.
 using System;
 using System.Collections.Generic;
@@ -43,6 +44,17 @@ namespace HallowSwitch
         readonly StackPanel closedPanel = new StackPanel { Margin = new Thickness(Pad, 2, Pad, 0) };
         public List<ClosedWin> ClosedShown = new List<ClosedWin>();
         public Hotkey CycleKey;                     // Shift+<hotkey> inside the popup moves back
+        // 1.4: same-app cycling (the app's windows only), close all of an app (Shift+Delete, asks first), move to a display (Shift+arrows)
+        public Hotkey SameAppKey;                    // Alt+Shift+` (for the hint line; the controller handles the key itself)
+        public string SameAppName { get; private set; }   // null = all windows
+        public Action<List<Win>> CloseAppWindows;    // after the question: a normal WM_CLOSE to each (never a killed process)
+        public Func<Win, KeyAction, string> MoveToDisplay;   // -> what happened (the controller shows it)
+        public Action<string> Note;                 // a refusal ("looks like a game") - shown by the controller
+        public string LastNote;                     // tests
+        readonly Border appChip = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+        Action confirmYes; public string ConfirmText { get; private set; }
+        DateTime holdUntil = DateTime.MinValue;     // a move to another display can take the focus for a moment - don't hide then
+        IntPtr shownFront;
 
         readonly TextBox box = new TextBox();
         readonly TextBlock placeholder = new TextBlock { Text = "Type to search windows", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(36, 0, 0, 0), FontSize = 13 };
@@ -50,14 +62,14 @@ namespace HallowSwitch
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         readonly DockPanel statusBar = new DockPanel { LastChildFill = true, Margin = new Thickness(Pad, 8, Pad, 10) };
         readonly TextBlock countText = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock hintText = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right };
+        readonly TextBlock hintText = new TextBlock { FontSize = 11.5, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right };
         readonly Border confirmBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 10, 8), Margin = new Thickness(Pad, 4, Pad, 10) };
 
         List<Win> all = new List<Win>();
         public List<Win> Shown = new List<Win>();     // display order (after search and grouping)
         readonly Dictionary<IntPtr, Tile> tiles = new Dictionary<IntPtr, Tile>();
         int sel = -1, initialSel = 0, cols = 3;
-        bool cycled, hiding, confirming; Win confirmFor;
+        bool cycled, hiding, confirming;
         public string Mode = "hotkey";                 // hotkey | alttab
         ThumbHost thumbs;
         public int Monitors = 1;
@@ -66,6 +78,7 @@ namespace HallowSwitch
         public int Selected { get { return sel; } }
         public Win SelectedWin { get { return sel >= 0 && sel < Shown.Count ? Shown[sel] : null; } }
         public bool Confirming { get { return confirming; } }
+        public bool SwitchesOnRelease { get { return cycled && ReleaseToSwitch && Mode == "hotkey"; } }   // letting go of Alt switches now
         public string Text { get { return box.Text; } set { box.Text = value ?? ""; box.CaretIndex = box.Text.Length; } }
 
         class Tile { public Border Root, Box, Badge; public TextBlock Title, Number; public FrameworkElement Placeholder; public Win W; }
@@ -92,7 +105,10 @@ namespace HallowSwitch
             var searchGrid = new Grid(); searchGrid.Children.Add(box); searchGrid.Children.Add(glass); searchGrid.Children.Add(placeholder);
             var gear = Ui.IconBtn("Settings", "Settings", () => { HideNow(); if (OpenSettings != null) OpenSettings(); }); gear.Margin = new Thickness(8, 0, 0, 0); gear.Focusable = false;
             var top = new DockPanel { Margin = new Thickness(Pad, Pad, Pad, 10) };
-            DockPanel.SetDock(gear, Dock.Right); top.Children.Add(gear); top.Children.Add(searchGrid);
+            appChip.Background = Ui.Res("PanelHi"); appChip.ToolTip = "Only this app's windows - the switcher key on its own shows all of them";
+            DockPanel.SetDock(gear, Dock.Right); top.Children.Add(gear);
+            DockPanel.SetDock(appChip, Dock.Right); top.Children.Add(appChip);   // 1.4: "Writer only" in same-app mode
+            top.Children.Add(searchGrid);
 
             scroll.Content = groupsPanel; groupsPanel.Margin = new Thickness(Pad - Gap / 2, 0, Pad - Gap / 2, 0);
             scroll.ScrollChanged += (s, e) => PlaceThumbsSoon();
@@ -110,20 +126,56 @@ namespace HallowSwitch
 
             PreviewKeyDown += OnKey;
             PreviewKeyUp += OnKeyUp;
-            Deactivated += (s, e) => { if (!Snap.On && Mode == "hotkey" && !confirming) HideNow(); };
+            Deactivated += (s, e) => { if (!Snap.On && Mode == "hotkey" && !confirming && DateTime.UtcNow > holdUntil) HideNow(); };
             LayoutUpdated += (s, e) => PlaceThumbsSoon();
         }
 
         // ================================================================ filling
         // the list (MRU order), which one starts selected, how it was opened
-        public void Fill(List<Win> list, int select, string mode)
+        public void Fill(List<Win> list, int select, string mode) { FillCore(list, select, mode, null); }
+        // 1.4: only the windows of one app (Alt+Shift+`), most recently used first
+        public void FillSameApp(SameAppPlan plan, string mode)
         {
-            all = list == null ? new List<Win>() : list.ToList(); Mode = mode; cycled = false; confirming = false; confirmFor = null; confirmBar.Visibility = Visibility.Collapsed; statusBar.Visibility = Visibility.Visible;
+            if (plan == null) { Fill(null, 0, mode); return; }
+            FillCore(plan.Windows, plan.Start, mode, plan);
+            cycled = ReleaseToSwitch && mode == "hotkey";   // like Cmd+` on a Mac: one tap, let go of Alt, and you are in the app's previous window
+        }
+        void FillCore(List<Win> list, int select, string mode, SameAppPlan same)
+        {
+            all = list == null ? new List<Win>() : list.ToList(); Mode = mode; cycled = false; confirming = false; confirmYes = null; ConfirmText = null; confirmBar.Visibility = Visibility.Collapsed; statusBar.Visibility = Visibility.Visible;
             tiles.Clear(); groupsPanel.Children.Clear();
+            SetSameApp(same);
             initialSel = all.Count == 0 ? -1 : Math.Max(0, Math.Min(select, all.Count - 1));
-            placeholder.Text = mode == "alttab" ? "Let go of Alt to switch - the hotkey opens the searchable switcher" : "Type to search windows";
             box.Text = "";   // runs Apply
             Apply(false);
+        }
+        void SetSameApp(SameAppPlan same)
+        {
+            SameAppName = same == null ? null : (string.IsNullOrEmpty(same.App) ? "This app" : same.App);
+            if (same == null) { appChip.Visibility = Visibility.Collapsed; placeholder.Text = Mode == "alttab" ? "Let go of Alt to switch - the hotkey opens the searchable switcher" : "Type to search windows"; return; }
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var ai = same.Front != null && IconOf != null ? IconOf(same.Front) : null;
+            FrameworkElement ic = ai != null ? (FrameworkElement)new Image { Source = ai, Width = 16, Height = 16 } : Icons.Make("window-restore", 13, Ui.Res("Muted"));
+            ic.Margin = new Thickness(0, 0, 8, 0); ic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(ic, BitmapScalingMode.HighQuality);
+            sp.Children.Add(ic);
+            sp.Children.Add(new TextBlock { Text = Short(SameAppName, 24), FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text"), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = "  only", FontSize = 12, Foreground = Ui.Res("Muted"), VerticalAlignment = VerticalAlignment.Center });
+            appChip.Child = sp; appChip.Visibility = Visibility.Visible;
+            placeholder.Text = "Search " + Short(SameAppName, 24) + "'s windows";
+        }
+        // 1.4: the switcher key on its own while one app is shown: all windows again, the same window still selected
+        public void Widen(List<Win> list)
+        {
+            if (SameAppName == null) return;
+            var keep = SelectedWin; bool wasCycled = cycled;
+            all = list == null ? new List<Win>() : list.ToList();
+            SetSameApp(null);
+            int at = keep == null ? -1 : all.FindIndex(w => w.Handle == keep.Handle);
+            initialSel = at >= 0 ? at : (all.Count == 0 ? -1 : 0);
+            if (box.Text.Length > 0) box.Text = ""; else Apply(false);   // clearing the text runs Apply
+            if (at >= 0) { int i = Shown.FindIndex(w => w.Handle == keep.Handle); if (i >= 0) { sel = i; Highlight(); } }
+            cycled = wasCycled;
+            if (IsVisible && !hiding) ShowOn(shownFront, Mode == "hotkey");   // the list is bigger: size and centre again
         }
         // sizes for a list of n windows on a work area of w x h (DIPs)
         public void SizeFor(double workW, double workH)
@@ -137,7 +189,7 @@ namespace HallowSwitch
             double th = Thumbnails ? TileH : RowH;
             int groupRows = 0, groups = 1; bool headers = false;
             double appH = -1;
-            if (GroupByApp)
+            if (GroupByApp && SameAppName == null)
             {
                 // 1.2: app groups sit side by side - pack them into rows the way the WrapPanel will
                 appH = 0; int used = 0, lines = 0, c2 = Math.Max(1, cols);
@@ -149,7 +201,7 @@ namespace HallowSwitch
                 }
                 if (used > 0) appH += lines * (th + Gap) + 26;
             }
-            else if (GroupByMonitor) { var g = all.GroupBy(x => x.Monitor).ToList(); groups = g.Count; groupRows = g.Sum(x => (int)Math.Ceiling(x.Count() / (double)cols)); headers = true; }
+            else if (GroupByMonitor && SameAppName == null) { var g = all.GroupBy(x => x.Monitor).ToList(); groups = g.Count; groupRows = g.Sum(x => (int)Math.Ceiling(x.Count() / (double)cols)); headers = true; }
             else groupRows = (int)Math.Ceiling(n / (double)cols);
             double listH = appH >= 0 ? appH : groupRows * (th + Gap) + (headers ? groups * 28 : 0);
             double chrome = Pad + 34 + 10 + 40;
@@ -163,13 +215,14 @@ namespace HallowSwitch
         {
             var q = box.Text ?? "";
             var filtered = Fuzzy.Filter(all, q);
-            var groups = GroupByApp ? Grouping.ByApp(filtered) : Grouping.By(filtered, GroupByMonitor && Monitors > 1, MonitorName);   // 1.2: by app
+            bool byApp = GroupByApp && SameAppName == null;   // 1.4: one app on its own is never grouped
+            var groups = byApp ? Grouping.ByApp(filtered) : Grouping.By(filtered, GroupByMonitor && Monitors > 1 && SameAppName == null, MonitorName);   // 1.2: by app
             Shown = groups.SelectMany(g => g.Items).ToList();
             groupsPanel.Children.Clear();
             int number = 0;
             // 1.2: by app, the groups sit side by side (an app with one window doesn't take a whole row); otherwise one row each
             WrapPanel clusters = null;
-            if (GroupByApp) { clusters = new WrapPanel { Orientation = Orientation.Horizontal }; groupsPanel.Children.Add(clusters); }
+            if (byApp) { clusters = new WrapPanel { Orientation = Orientation.Horizontal }; groupsPanel.Children.Add(clusters); }
             foreach (var g in groups)
             {
                 if (clusters != null)
@@ -212,7 +265,8 @@ namespace HallowSwitch
             if (sel < 0 && Shown.Count > 0) sel = 0;
             Highlight();
             countText.Text = CountLine(filtered.Count);
-            hintText.Text = Mode == "alttab" ? "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc" : "Enter switch  ·  Del close  ·  Ctrl+P pin  ·  Ctrl+H hide app  ·  Ctrl+G group by app  ·  Esc";
+            hintText.Text = HintLine();
+            hintText.ToolTip = Mode == "alttab" ? null : "Enter switch  ·  Del close  ·  Shift+Del close all of the app" + (Monitors > 1 ? "  ·  Shift+arrows move to another display" : "") + "\nCtrl+P pin  ·  Ctrl+H hide app  ·  Ctrl+G group by app  ·  Ctrl+1..9 switch to that one  ·  Esc";
             FillClosed(q);
             if (thumbs != null) thumbs.HideAllBut(new HashSet<IntPtr>(Shown.Select(w => w.Handle)));
             PlaceThumbsSoon();
@@ -222,7 +276,7 @@ namespace HallowSwitch
         {
             closedPanel.Children.Clear();
             var log = ClosedList == null ? null : ClosedList();
-            ClosedShown = log == null || Mode == "alttab" ? new List<ClosedWin>() : log.Find(q, MaxClosedShown);
+            ClosedShown = log == null || Mode == "alttab" || SameAppName != null ? new List<ClosedWin>() : log.Find(q, MaxClosedShown);   // 1.4: not in same-app mode
             closedPanel.Visibility = ClosedShown.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (ClosedShown.Count == 0) return;
             var head = new DockPanel { Margin = new Thickness(0, 8, 0, 4) };
@@ -292,8 +346,24 @@ namespace HallowSwitch
             Apply(false);
             int i = keep == null ? -1 : Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
         }
+        public string HintLine()
+        {
+            if (Mode == "alttab") return "Tab / arrows move  ·  let go of Alt to switch  ·  Del closes  ·  Esc";
+            // the compact list is narrow: a shorter line (the full one is the tooltip)
+            if (SameAppName != null)
+                return KeyText(SameAppKey, "Alt+Shift+`") + " next  ·  " + KeyText(CycleKey, "Alt+`") + " all windows  ·  " + (Thumbnails ? "Enter switch  ·  " : "") + "Shift+Del close all  ·  Esc";
+            if (!Thumbnails) return "Enter switch  ·  Del close  ·  Shift+Del close app  ·  Ctrl+H hide app  ·  Esc";
+            return "Enter switch  ·  Del close  ·  Shift+Del close app  ·  Ctrl+P pin  ·  Ctrl+H hide app  ·  Ctrl+G group by app  ·  Esc";
+        }
+        static string KeyText(Hotkey k, string fallback) { var s = k.IsNone ? "" : k.ToString(); return s.Length > 0 ? s : fallback; }
+        static string Short(string s, int max) { s = s ?? ""; return s.Length > max ? s.Substring(0, max - 1) + "…" : s; }
         string CountLine(int matching)
         {
+            if (SameAppName != null)
+            {
+                var app = Short(SameAppName, 30);
+                return all.Count == matching ? all.Count + " " + app + (all.Count == 1 ? " window" : " windows") : matching + " of " + all.Count + " " + app + " windows";
+            }
             var s = all.Count == matching ? all.Count + (all.Count == 1 ? " window" : " windows") : matching + " of " + all.Count + " windows";
             if (Monitors > 1) s += "  ·  " + Monitors + " displays";
             int other = all.Count(w => w.OtherDesktop); if (other > 0) s += "  ·  " + other + " on other desktops";
@@ -360,6 +430,10 @@ namespace HallowSwitch
                     var pin = new MenuItem { Header = tt.W.Pinned ? "Unpin" : "Pin to the top", InputGestureText = "Ctrl+P" }; pin.Click += (o, a) => PinWin(tt.W); m.Items.Add(pin);
                     if (HideApp != null) { var hd = new MenuItem { Header = "Hide this app", InputGestureText = "Ctrl+H" }; hd.Click += (o, a) => HideWin(tt.W); m.Items.Add(hd); }   // 1.3
                     var cl = new MenuItem { Header = "Close", InputGestureText = "Del" }; cl.Click += (o, a) => AskClose(tt.W); m.Items.Add(cl);
+                    // 1.4: close all of the app (never offered for games or Hallow apps) and move to the next display
+                    var plan = CloseAll.Plan(all, tt.W, IsGame);
+                    if (plan.Refused == null) { var ca = new MenuItem { Header = plan.Windows.Count == 1 ? "Close all of " + Short(plan.App, 28) : "Close all " + plan.Windows.Count + " " + Short(plan.App, 28) + " windows", InputGestureText = "Shift+Del" }; ca.Click += (o, a) => AskCloseApp(tt.W); m.Items.Add(ca); }
+                    if (Monitors > 1 && MoveToDisplay != null && !(tt.W.IsGame || (IsGame != null && IsGame(tt.W)))) { var mv = new MenuItem { Header = "Move to the next display", InputGestureText = "Shift+→" }; mv.Click += (o, a) => MoveWin(tt.W, KeyAction.Right); m.Items.Add(mv); }
                     m.IsOpen = true;
                 };
                 t.Root.MouseEnter += (s, e) => { if (tt.Root.BorderBrush != Accent.Brush) tt.Root.Background = Ui.Res("PanelHi"); };
@@ -417,19 +491,71 @@ namespace HallowSwitch
             if (w == null) return;
             bool game = AskForGames && IsGame != null && IsGame(w);
             if (!game) { DoClose(w); return; }
-            confirming = true; confirmFor = w;
+            var x = w;
+            ShowConfirm("Close " + Short(w.AppName.Length > 0 ? w.AppName : w.Title) + "? It looks like a game - unsaved progress could be lost.", "Close it", () => DoClose(x));
+        }
+        // the question bar over the status line: Enter (or the button) = yes, Esc = keep
+        void ShowConfirm(string text, string yesLabel, Action yesAction)
+        {
+            confirming = true; confirmYes = yesAction; ConfirmText = text;
             var sp = new DockPanel();
             var ic = Icons.Make("triangle-exclamation", 15, Pal.B("#E0A030")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center;
-            var yes = Ui.Btn("Close it", "Enter", () => { var x = confirmFor; EndConfirm(); DoClose(x); }); yes.Style = Ui.St("Accent"); yes.Margin = new Thickness(8, 0, 0, 0);
+            var yes = Ui.Btn(yesLabel, "Enter", ConfirmYes); yes.Style = Ui.St("Accent"); yes.Margin = new Thickness(8, 0, 0, 0);
             var no = Ui.Btn("Keep", "Esc", EndConfirm); no.Margin = new Thickness(8, 0, 0, 0); yes.Focusable = false; no.Focusable = false;
+            yes.VerticalAlignment = VerticalAlignment.Center; no.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(ic, Dock.Left); sp.Children.Add(ic);
             DockPanel.SetDock(no, Dock.Right); sp.Children.Add(no); DockPanel.SetDock(yes, Dock.Right); sp.Children.Add(yes);
-            sp.Children.Add(new TextBlock { Text = "Close " + Short(w.AppName.Length > 0 ? w.AppName : w.Title) + "? It looks like a game - unsaved progress could be lost.", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Res("Text"), FontSize = 12 });
+            sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Res("Text"), FontSize = 12 });
             confirmBar.Child = sp; confirmBar.Background = Pal.Tint(40, "#E0A030"); confirmBar.BorderBrush = Pal.B("#E0A030"); confirmBar.BorderThickness = new Thickness(1);
             confirmBar.Visibility = Visibility.Visible; statusBar.Visibility = Visibility.Collapsed;
         }
-        static string Short(string s) { s = s ?? ""; return s.Length > 40 ? s.Substring(0, 39) + "…" : s; }
-        void EndConfirm() { confirming = false; confirmFor = null; confirmBar.Visibility = Visibility.Collapsed; statusBar.Visibility = Visibility.Visible; box.Focus(); }
+        void ConfirmYes() { var y = confirmYes; EndConfirm(); if (y != null) y(); }
+        static string Short(string s) { return Short(s, 40); }
+        void EndConfirm() { confirming = false; confirmYes = null; ConfirmText = null; confirmBar.Visibility = Visibility.Collapsed; statusBar.Visibility = Visibility.Visible; box.Focus(); }
+
+        // 1.4: Shift+Delete - every window of the selected window's app, after a question. Never offered for games or Hallow's own
+        // apps; each window gets the same polite WM_CLOSE as Delete (the app may still ask to save) - no process is ever ended.
+        public string AskCloseSelectedApp() { return AskCloseApp(SelectedWin); }
+        public string AskCloseApp(Win w)
+        {
+            if (w == null || confirming) return null;
+            var plan = CloseAll.Plan(all, w, IsGame);
+            if (plan.Refused != null) { LastNote = plan.Refused; if (Note != null) Note(plan.Refused); return plan.Refused; }
+            var targets = plan.Windows.ToList();
+            ShowConfirm(CloseAll.Question(plan), targets.Count == 1 ? "Close it" : "Close all " + targets.Count, () => DoCloseMany(targets));
+            return null;
+        }
+        void DoCloseMany(List<Win> targets)
+        {
+            if (targets == null || targets.Count == 0) return;
+            if (CloseAppWindows != null) CloseAppWindows(targets);
+            else if (CloseWindow != null) foreach (var w in targets) CloseWindow(w);
+            int at = Math.Max(0, targets.Select(w => Shown.IndexOf(w)).Where(i => i >= 0).DefaultIfEmpty(0).Min());
+            foreach (var w in targets) { if (thumbs != null) thumbs.Hide(w.Handle); all.Remove(w); tiles.Remove(w.Handle); }
+            initialSel = Math.Min(at, Math.Max(0, all.Count - 1));
+            Apply(false);
+            if (Shown.Count > 0) { sel = Math.Min(at, Shown.Count - 1); Highlight(); }
+        }
+
+        // 1.4: Shift+arrows - move the selected window to the display that way (same relative place and size; maximized stays so)
+        public string MoveSelected(KeyAction dir) { return MoveWin(SelectedWin, dir); }
+        public string MoveWin(Win w, KeyAction dir)
+        {
+            if (w == null || MoveToDisplay == null || confirming) return null;
+            holdUntil = DateTime.UtcNow.AddMilliseconds(700);   // a maximized window can take the focus for a moment
+            var msg = MoveToDisplay(w, dir);
+            LastNote = msg;
+            var keep = w; Apply(false);
+            int i = Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
+            if (IsVisible && !hiding && Mode == "hotkey")
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!IsVisible || hiding) return;
+                    try { Activate(); Native.SetForegroundWindow(new WindowInteropHelper(this).Handle); } catch { }
+                    box.Focus(); Keyboard.Focus(box);
+                }), DispatcherPriority.Background);
+            return msg;
+        }
         void DoClose(Win w)
         {
             if (CloseWindow != null) CloseWindow(w);
@@ -440,7 +566,8 @@ namespace HallowSwitch
             Apply(false);
             if (at >= 0 && Shown.Count > 0) { sel = Math.Min(at, Shown.Count - 1); Highlight(); }
         }
-        public void CloseSelected() { if (confirming) { var x = confirmFor; EndConfirm(); DoClose(x); return; } AskClose(SelectedWin); }
+        public void CloseSelected() { if (confirming) { ConfirmYes(); return; } AskClose(SelectedWin); }
+        public void CancelConfirm() { if (confirming) EndConfirm(); }
 
         // ================================================================ keys
         void OnKey(object sender, KeyEventArgs e)
@@ -459,11 +586,13 @@ namespace HallowSwitch
                 case Key.Escape: e.Handled = true; HideNow(); return;
                 case Key.Enter: e.Handled = true; Commit(); return;
                 case Key.Tab: e.Handled = true; Move(shift ? -1 : 1); return;
-                case Key.Left: e.Handled = true; MoveGrid(KeyAction.Left); return;
-                case Key.Right: e.Handled = true; MoveGrid(KeyAction.Right); return;
-                case Key.Up: e.Handled = true; MoveGrid(KeyAction.Up); return;
-                case Key.Down: e.Handled = true; MoveGrid(KeyAction.Down); return;
+                // 1.4: Shift+arrows move the selected window to another display (with one display they move along, as before)
+                case Key.Left: e.Handled = true; if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Left); else MoveGrid(KeyAction.Left); return;
+                case Key.Right: e.Handled = true; if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Right); else MoveGrid(KeyAction.Right); return;
+                case Key.Up: e.Handled = true; if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Up); else MoveGrid(KeyAction.Up); return;
+                case Key.Down: e.Handled = true; if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Down); else MoveGrid(KeyAction.Down); return;
                 case Key.Delete:
+                    if (shift && !ctrl) { if (box.SelectionLength == 0) { e.Handled = true; AskCloseSelectedApp(); } return; }   // 1.4: Shift+Delete (a text selection: cut, as usual)
                     if (box.CaretIndex >= box.Text.Length) { e.Handled = true; AskClose(SelectedWin); }   // nothing to delete in the box: close the window
                     return;
                 case Key.W: if (ctrl) { e.Handled = true; AskClose(SelectedWin); } return;
@@ -490,7 +619,7 @@ namespace HallowSwitch
         // centred on the monitor of the window in front (else the mouse's), sized for the list
         public void ShowOn(IntPtr frontWindow, bool activate)
         {
-            hiding = false;
+            hiding = false; shownFront = frontWindow;
             var helper = new WindowInteropHelper(this); var h = helper.EnsureHandle();
             var mon = frontWindow != IntPtr.Zero ? Native.MonitorFromWindow(frontWindow, 2) : IntPtr.Zero;
             if (mon == IntPtr.Zero) { Native.POINT p; Native.GetCursorPos(out p); mon = Native.MonitorFromPoint(p, 2); }

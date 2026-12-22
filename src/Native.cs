@@ -43,6 +43,13 @@ namespace HallowSwitch
         [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")] public static extern IntPtr GetClassLongPtr64(IntPtr h, int i);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+        // 1.4: moving a window to another display (Shift+arrows) - only the window you picked, only when you press the keys
+        [StructLayout(LayoutKind.Sequential)] public struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT ptMinPosition, ptMaxPosition; public RECT rcNormalPosition; }
+        [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT wp);
+        [DllImport("user32.dll")] public static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT wp);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);   // is Shift held (Alt+Tab mode, where the popup has no focus)
+        public static bool ShiftHeld() { try { return (GetAsyncKeyState(0x10) & 0x8000) != 0; } catch { return false; } }
 
         // ---- bringing a window to the front
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

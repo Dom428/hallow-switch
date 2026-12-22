@@ -39,6 +39,7 @@ namespace HallowSwitch
         [DataMember] public List<string> HiddenApps = new List<string>();
         [DataMember] public List<string> PinnedApps = new List<string>();
         public const int MaxApps = 50;
+        [DataMember] public bool SameAppKey = true;             // 1.4: Shift + the hotkey (Alt+Shift+`) cycles only the windows of the app in front
         // ---- family
         [DataMember] public bool UseHallowIcon = true;
         [DataMember] public bool UseHallowAccent = true;
@@ -47,7 +48,7 @@ namespace HallowSwitch
         [DataMember] public string LastCrashShown;
         [DataMember] public bool TrayHintShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowMinimized = true; ReleaseToSwitch = true; Thumbnails = true; AskBeforeClosingGames = true; UseHallowIcon = true; UseHallowAccent = true; Look = HallowSwitch.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { SameAppKey = true; ShowMinimized = true; ReleaseToSwitch = true; Thumbnails = true; AskBeforeClosingGames = true; UseHallowIcon = true; UseHallowAccent = true; Look = HallowSwitch.Look.Follow; }
 
         public void Fix() { Look = HallowSwitch.Look.Normalize(Look); HiddenApps = ExeList(HiddenApps); PinnedApps = ExeList(PinnedApps); }
         // a clean list: exe names only, lower case, each once (anything that isn't a plain file name is dropped)

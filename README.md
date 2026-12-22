@@ -4,6 +4,30 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.4
+
+- **Same-app cycling**: **Alt+Shift+`** (Shift + whatever the switcher key is) opens the switcher with only the windows of the
+  app in front, most recently used first, like Cmd+` on a Mac - its previous window is selected and **letting go of Alt switches
+  to it** (one tap: your other Writer window). Each further tap is the app's next window (it wraps round and never leaves the
+  app); **Alt+`** on its own (Alt still held) shows every window again, the same one still selected. With "Let go of Alt to
+  switch" off it stays open and you can type to search the app's windows. On by default - Settings > "Alt+Shift+`
+  shows only the windows of the app in front" turns it off (then Shift+` moves back, as before). If Alt+Shift+` is taken by
+  another app, Settings says so and Alt+` keeps working. The desktop in front: the most recently used app.
+- **Close all of an app**: **Shift+Delete** on the selected window (or right-click > Close all N ... windows) closes every window
+  of that app in the list - **it always asks first** ("Close all 3 Writer windows? ..." - Enter closes, Esc keeps). Each window
+  gets the same polite `WM_CLOSE` as Delete, so the app can still ask to save; no process is ever ended. **Never offered for
+  games** (the same game detection as everywhere else; when unsure it counts as a game) **or Hallow's own apps** - a note says why.
+  With text selected in the search box, Shift+Delete still cuts it.
+- **Move to another display**: **Shift+arrows** move the selected window to the display that way (Shift+Left / Right, Up / Down;
+  past the last one it wraps, so with two displays either way goes to the other). It keeps its place and size **relative to the
+  work area** (10% in and half as wide stays 10% in and half as wide), stays inside the new work area, a **maximized window is
+  maximized again** on the new display and a minimized one restores there. The switcher stays open, so you can move it again.
+  Games and windows on other virtual desktops are left alone. Only with more than one display (otherwise Shift+arrows move along,
+  as before); right-click > Move to the next display too.
+- In Alt+Tab mode (Replace Alt+Tab on) the hook is unchanged: Delete / arrows arrive as before, and Shift being held (read with
+  `GetAsyncKeyState`, not hooked) makes them close-all / move.
+- `status.json` gets counts only: `sameAppHotkey`, `sameAppOpens`, `appCloses`, `displayMoves`.
+
 ## What's new in 1.3
 
 - **Hide apps from the switcher**: **Ctrl+H** on the selected window (or right-click > Hide this app) leaves that app out of the
@@ -48,6 +72,8 @@ itself is possible but **opt-in** - see below for why. Part of the Hallow family
   Ctrl+W always), **Esc** closes the switcher. **Click** switches, **middle-click** closes. 1.2: **Ctrl+P** pins / unpins,
   **Ctrl+G** groups by app, **Ctrl+Shift+T** starts the app of the newest recently closed window, **right-click** for Pin / Close.
   1.3: **Ctrl+H** hides the selected window's app (right-click > Hide this app; Unhide in Settings).
+  1.4: **Alt+Shift+`** shows only the app in front's windows (again = its next one, Alt+` = all again), **Shift+Delete** closes all
+  of the selected app's windows (asks first; never games or Hallow apps), **Shift+arrows** move the selected window to another display.
 - **Quick switching**: hold Alt, tap ` again to move along (Shift+` back), let go of Alt to switch. One tap and let go keeps it
   open so you can type.
 - **Delete on a game** asks first ("It looks like a game - unsaved progress could be lost") - Enter closes it, Esc keeps it.
@@ -152,7 +178,8 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
 - **status.json** (`%APPDATA%\HallowSwitch`): `app`, `version`, `updated`, `running`, `windows` (count at the last open),
   `monitors`, `switches`, `closes`, `hotkey`, `hotkeyFallback`, `replaceAltTab`, `altTabHook` (installed now),
   `altTabPausedForGame`, `altTabGaveUp`, `altTabSessions`, `altTabGamePasses`, `altTabFallbacks`, `gameRunning`,
-  `groupByMonitor`, `thumbnails`, `trayHosted`, `look`, `lastCrash` - counts and states only.
+  `groupByMonitor`, `thumbnails`, `trayHosted`, `look`, `lastCrash` (1.2: `groupByApp`, `pinnedWindows`, `recentlyClosed`,
+  `reopened`; 1.3: `hiddenApps`, `pinnedApps`; 1.4: `sameAppHotkey`, `sameAppOpens`, `appCloses`, `displayMoves`) - counts and states only.
 - Hub's one tray icon (`tray-host`, `notify Switch\t...`), `theme.json` mode + accent (own accent fuchsia `#E879F9`), crash
   reports in `%APPDATA%\HallowSwitch\crashes` (newest 20, never sent), updates from `Dom428/hallow-switch` releases (SHA-256
   checked, asks first), per-monitor DPI v2 (embedded `app.manifest` + `HallowSwitch.exe.config`), icons from Font Awesome via
@@ -188,7 +215,8 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
   a hands-on try (see ROADMAP "First real run").
 - **Admin windows**: an app running as administrator is a higher integrity level. Hallow Switch can list it and usually bring it
   to the front, but Windows blocks `WM_CLOSE` to it (Delete does nothing) and a non-admin keyboard hook doesn't see keys while
-  it has the focus - Alt+Tab then goes to Windows.
+  it has the focus - Alt+Tab then goes to Windows. 1.4: Shift+Delete (close all) and Shift+arrows (move to a display) do nothing
+  to such a window either; the move says so.
 - **The hotkey over a game**: Replace Alt+Tab steps aside for games, but Alt+` is an ordinary hotkey - pressing it in an
   exclusive full-screen game opens the switcher over it, which can minimize the game. That's your explicit key press, so it's
   allowed; Alt+Tab is the one that's guarded.
@@ -197,7 +225,11 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
 - The recently-used order starts from Windows' Z-order when Hallow Switch starts; it's exact from then on. It isn't saved.
 - Windows can refuse to give up the foreground in rare cases (some full-screen apps, a busy foreground app); after four ways of
   asking, a notice says so.
-- Win+Tab (Task View) and Ctrl+Alt+Tab stay Windows'. No per-app window cycling (Alt+` cycles all windows) - see ROADMAP.
+- Win+Tab (Task View) and Ctrl+Alt+Tab stay Windows'. Same-app cycling (1.4) is on the hotkey only - in Alt+Tab mode Alt+Tab
+  always shows every window.
+- Move to a display (1.4): an app that is per-monitor DPI aware may resize itself when it lands on a display with a different
+  scale (Windows tells it the new DPI), so its size there can differ from the "same relative size". Not tried on real displays
+  during development (see ROADMAP "First real run").
 - `Delete` in the search box deletes text while there's text after the caret; it closes the window when the caret is at the end
   (Ctrl+W always closes).
 - Game detection is the family's folder rules plus "covers its whole monitor"; a game installed somewhere unusual and running
@@ -218,8 +250,10 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
 - **Test mode**: `HALLOW_SWITCH_TESTDIR=<folder>` - data in that folder, its own pipe (`...Switch.<user>.test<n>`) and mutex,
   **no hotkey, no keyboard hook, no foreground hook, no tray, no update check**, a made-up window list, and switching / closing
   only record what they would have done. `HALLOW_SWITCH_TEST_SHOW=1` also shows the windows.
-- **tests\SwitchTests.exe** (254 checks; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
-  "restart", old settings files, and settings.json holding no window title): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
+- **tests\SwitchTests.exe** (332 checks; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
+  "restart", old settings files, and settings.json holding no window title; 1.4 in `SwitchTests14.cs` - which windows a same-app
+  cycle visits, the second hotkey (never registered), close all asking first and sending only `WM_CLOSE` (recorded), never for
+  games or Hallow apps, display order / neighbours / carrying a window across / workspace coordinates, recorded moves, never a game): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
   popup chains, cloaked by app / shell, other desktops, minimized, untitled, shell, own), MRU order, fuzzy search, grouping, the
   hook's decisions on injected fake key events (game in front -> pass through, Alt+Tab -> switcher, everything else passes,
   injected keys, modifiers never swallowed), the fallback and give-up, the anti-cheat guard, bringing to the front step by step
@@ -228,5 +262,6 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
   real checks: a DWM thumbnail between two off-screen windows the test makes itself, and the real hook for 25 ms passing every
   key on. Files the test makes are deleted by name.
 - `--snap` writes `switcher-{default,search,fuzzy,grouped,compact,alttab,confirm,nomatch}` (1.2: `grouped-app`, `pinned`,
-  `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`), `settings`, `settings-narrow`,
+  `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`; 1.4: `sameapp`, `sameapp-compact`, `closeall`),
+  `settings`, `settings-narrow`,
   `settings-alttab-on` and `notice`, each `-dark` / `-light`.

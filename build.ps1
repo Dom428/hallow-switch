@@ -2,7 +2,8 @@
 #   .\build.ps1          the app (+ HallowSwitch.exe.config, both also copied into package\)
 #   .\build.ps1 -Tests   also tests\SwitchTests.exe (window filtering on made-up desktops, MRU order, fuzzy search, the Alt+Tab hook's
 #                        decisions on injected fake key events, the fallback, bringing to front on recorded actions, thumbnail
-#                        maths, hotkeys, pipe / status contents; 1.3: hidden apps, pins after a restart (exe names only);
+#                        maths, hotkeys, pipe / status contents; 1.4: same-app cycling, close all of an app (asks first,
+#                        WM_CLOSE only - recorded), display maths and recorded moves; 1.3: hidden apps, pins after a restart (exe names only);
 #                        1.2: group by app, pins, recently closed (reopening is only
 #                        recorded) - no hotkey is registered and no real window is switched, closed or started)
 # app.manifest: per-monitor DPI aware v2 (embedded); app.config -> HallowSwitch.exe.config: WPF's per-monitor DPI switch
