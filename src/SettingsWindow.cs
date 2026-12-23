@@ -38,6 +38,98 @@ namespace HallowSwitch
             return row;
         }
 
+        // ---- 1.5: pinned apps in their order - a drag handle and Up / Down on each row
+        int dragRow = -1, dropRow = -1; StackPanel pinPanel;
+        public int PinRowCount { get { return pinPanel == null ? 0 : pinPanel.Children.Count; } }
+        FrameworkElement PinnedRows()
+        {
+            pinPanel = new StackPanel();
+            var apps = c.S.PinnedApps.ToList();
+            for (int i = 0; i < apps.Count; i++)
+            {
+                int at = i; var exe = apps[i];
+                var row = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(0, 0, 0, 0), Background = Brushes.Transparent };
+                var d = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+                var un = Ui.Ghost("Unpin", "Its windows go back to the recently-used order", () => { c.UnpinApp(exe); Build(); }); DockPanel.SetDock(un, Dock.Right); d.Children.Add(un);
+                var dn = Ui.Ghost("↓", "Later", () => { c.MovePinnedApp(at, at + 1); Build(); }); dn.IsEnabled = at < apps.Count - 1; dn.Padding = new Thickness(9, 6, 9, 6); DockPanel.SetDock(dn, Dock.Right); d.Children.Add(dn);
+                var up = Ui.Ghost("↑", "Earlier", () => { c.MovePinnedApp(at, at - 1); Build(); }); up.IsEnabled = at > 0; up.Padding = new Thickness(9, 6, 9, 6); DockPanel.SetDock(up, Dock.Right); d.Children.Add(up);
+                var grip = new TextBlock { Text = "≡", FontSize = 15, Foreground = Ui.Res("Muted"), Width = 20, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = apps.Count > 1 ? Cursors.SizeNS : Cursors.Arrow, ToolTip = apps.Count > 1 ? "Drag to change the order" : null, Background = Brushes.Transparent };
+                DockPanel.SetDock(grip, Dock.Left); d.Children.Add(grip);
+                var ic = Icons.Make("thumbtack", 12, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+                var num = new TextBlock { Text = (at + 1).ToString(), FontSize = 11, Foreground = Ui.Res("Muted"), Width = 16, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(num, Dock.Left); d.Children.Add(num);
+                d.Children.Add(new TextBlock { Text = exe, Foreground = Ui.Res("Text"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                row.Child = d;
+                if (apps.Count > 1)
+                {
+                    grip.MouseLeftButtonDown += (s, e) => { dragRow = at; dropRow = at; grip.CaptureMouse(); e.Handled = true; };
+                    grip.MouseMove += (s, e) =>
+                    {
+                        if (dragRow < 0 || e.LeftButton != MouseButtonState.Pressed) return;
+                        var y = e.GetPosition(pinPanel).Y; int to = dragRow; double top = 0;
+                        for (int k = 0; k < pinPanel.Children.Count; k++) { var el = (FrameworkElement)pinPanel.Children[k]; if (y >= top) to = k; top += el.ActualHeight; }
+                        if (to != dropRow) { dropRow = to; ShowDrop(); }
+                    };
+                    grip.MouseLeftButtonUp += (s, e) =>
+                    {
+                        if (dragRow < 0) return;
+                        int from = dragRow, to = dropRow; dragRow = dropRow = -1; grip.ReleaseMouseCapture(); e.Handled = true;
+                        if (to >= 0 && to != from) { c.MovePinnedApp(from, to); Build(); } else ShowDrop();
+                    };
+                }
+                pinPanel.Children.Add(row);
+            }
+            return pinPanel;
+        }
+        void ShowDrop()
+        {
+            if (pinPanel == null) return;
+            for (int k = 0; k < pinPanel.Children.Count; k++)
+            {
+                var b = (Border)pinPanel.Children[k];
+                b.Background = dragRow >= 0 && k == dropRow ? Ui.Res("PanelHi") : Brushes.Transparent;
+                b.Opacity = dragRow >= 0 && k == dragRow && dropRow != dragRow ? 0.55 : 1;
+            }
+        }
+        // ---- 1.5: always / never a game
+        TextBox gameField; TextBlock gameMsg;
+        FrameworkElement GamesCard()
+        {
+            var s = c.S;
+            var g = new StackPanel();
+            g.Children.Add(Ui.Label("GAMES"));
+            g.Children.Add(Ui.Small("Hallow Switch treats a window as a game when its app is in a game library (Steam, Xbox, Epic, Riot, EA, Ubisoft, a Games folder) or it fills its whole display. Then Replace Alt+Tab leaves Alt+Tab to Windows, Delete asks first, and it's never closed, minimised or moved with others. Correct it per app here - by exe name only."));
+            var al = Ui.Label("ALWAYS A GAME"); al.Margin = new Thickness(0, 12, 0, 6); g.Children.Add(al);
+            if (s.AlwaysGames.Count == 0) g.Children.Add(Ui.Small("None. For a game Hallow Switch misses (one outside a game library, say)."));
+            foreach (var x in s.AlwaysGames.ToList()) { var exe = x; g.Children.Add(AppRow("gamepad", exe, "Remove", "Detect it automatically again", () => { c.SetGameRule(exe, GameRule.Auto); Build(); })); }
+            var nl = Ui.Label("NEVER A GAME"); nl.Margin = new Thickness(0, 12, 0, 6); g.Children.Add(nl);
+            if (s.NeverGames.Count == 0) g.Children.Add(Ui.Small("None. For an app in a game folder or full screen that isn't one (a video player, a launcher, a tool) - Hallow Switch's Alt+Tab then works over it."));
+            foreach (var x in s.NeverGames.ToList()) { var exe = x; g.Children.Add(AppRow("ban", exe, "Remove", "Detect it automatically again", () => { c.SetGameRule(exe, GameRule.Auto); Build(); })); }
+            var add = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+            var never = Ui.Ghost("Never a game", "Add it to the never list", () => AddGame(GameRule.Never)); never.Margin = new Thickness(6, 0, 0, 0);
+            var always = Ui.Ghost("Always a game", "Add it to the always list", () => AddGame(GameRule.Always)); always.Margin = new Thickness(6, 0, 0, 0);
+            DockPanel.SetDock(never, Dock.Right); add.Children.Add(never); DockPanel.SetDock(always, Dock.Right); add.Children.Add(always);
+            gameField = new TextBox { Style = Ui.St("Field"), ToolTip = "An app's exe name, like game.exe" };
+            var ph = new TextBlock { Text = "An exe name, like game.exe", Foreground = Ui.Res("Muted"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            gameField.TextChanged += (o, e) => ph.Visibility = gameField.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            gameField.KeyDown += (o, e) => { if (e.Key == Key.Enter) { e.Handled = true; AddGame(GameRule.Always); } };
+            var fg = new Grid(); fg.Children.Add(gameField); fg.Children.Add(ph); add.Children.Add(fg);
+            g.Children.Add(add);
+            gameMsg = Ui.Small(""); gameMsg.Visibility = Visibility.Collapsed; g.Children.Add(gameMsg);
+            var tip = Ui.Small("Quicker: right-click a window in the switcher - \"Always treat as a game\" / \"Never treat as a game\". Anti-cheat safety stays: while a game from a game library runs next to anti-cheat, the Alt+Tab hook is still removed completely, and a never-a-game app in exclusive full screen still gets Windows' own Alt+Tab.");
+            tip.Margin = new Thickness(0, 10, 0, 0); g.Children.Add(tip);
+            return g;
+        }
+        public string AddGame(string exe, GameRule rule) { if (gameField != null) gameField.Text = exe; return AddGame(rule); }
+        string AddGame(GameRule rule)
+        {
+            var text = gameField == null ? "" : gameField.Text.Trim();
+            if (text.Length == 0) { ShowGameMsg("Type an app's exe name first, like game.exe."); return null; }
+            var msg = c.SetGameRule(text, rule);
+            if (AppIds.Normalize(text) != null && GameRules.Of(text, c.S.NeverGames, c.S.AlwaysGames) == rule) { Build(); return msg; }
+            ShowGameMsg(msg); return msg;
+        }
+        void ShowGameMsg(string m) { if (gameMsg == null) return; gameMsg.Text = m; gameMsg.Foreground = Pal.B("#FFB060"); gameMsg.Visibility = Visibility.Visible; }
+
         public void Build()
         {
             page.Children.Clear();
@@ -105,7 +197,9 @@ namespace HallowSwitch
             // ---- the list
             var li = new StackPanel();
             li.Children.Add(Ui.Label("THE LIST"));
-            li.Children.Add(Ui.Switch("Live thumbnails (drawn by Windows' compositor - no screenshots)", s.Thumbnails, v => { s.Thumbnails = v; c.SettingChanged(); }));
+            li.Children.Add(Ui.Switch("Live thumbnails (drawn by Windows' compositor - no screenshots)", s.Thumbnails, v => { s.Thumbnails = v; c.SettingChanged(); Build(); }));
+            var pv = Ui.Switch("A larger live preview of the selected window, beside the grid (Ctrl+E in the switcher)", s.Preview, v => { s.Preview = v; c.SettingChanged(); });   // 1.5
+            pv.IsEnabled = s.Thumbnails; if (!s.Thumbnails) pv.ToolTip = "Needs live thumbnails"; li.Children.Add(pv);
             li.Children.Add(Ui.Switch("Group by monitor", s.GroupByMonitor, v => { s.GroupByMonitor = v; c.SettingChanged(); }));
             li.Children.Add(Ui.Switch("Group windows by app (Ctrl+G in the switcher)", s.GroupByApp, v => { s.GroupByApp = v; c.SettingChanged(); }));   // 1.2
             li.Children.Add(Ui.Switch("Show minimized windows", s.ShowMinimized, v => { s.ShowMinimized = v; c.SettingChanged(); }));
@@ -114,18 +208,23 @@ namespace HallowSwitch
             li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
             var moreKeys = Ui.Small("In the switcher, Shift+Delete closes every window of the selected app (it asks first - never for a game or a Hallow app, and each window just gets a normal close). " + (c.MonitorCount > 1 ? "Shift+arrows move the selected window to another display." : "With more than one display, Shift+arrows move the selected window to another one."));   // 1.4
             moreKeys.Margin = new Thickness(0, 8, 0, 0); li.Children.Add(moreKeys);
+            var several = Ui.Small("Ctrl+click or Shift+click (or Ctrl+Space) selects several windows: Delete closes them after one question and Ctrl+M minimises them - games are always left out. Alt+Q closes too, like Cmd+Q on a Mac. Typing searches titles and apps, the matching letters light up, and Esc clears the search before it closes the switcher.");   // 1.5
+            several.Margin = new Thickness(0, 6, 0, 0); li.Children.Add(several);
             page.Children.Add(Ui.Card(li));
 
             // ---- 1.3: pinned and hidden apps - saved as exe names only (like notepad.exe), never a window title
             var ha = new StackPanel();
             ha.Children.Add(Ui.Label("PINNED APPS"));
             if (s.PinnedApps.Count == 0) ha.Children.Add(Ui.Small("Pin a window to the top with Ctrl+P (or right-click it) in the switcher. Its app is remembered too, so after a restart that app's windows come first again."));
-            foreach (var x in s.PinnedApps.ToList()) { var exe = x; ha.Children.Add(AppRow("thumbtack", exe, "Unpin", "Its windows go back to the recently-used order", () => { c.UnpinApp(exe); Build(); })); }
+            ha.Children.Add(PinnedRows());   // 1.5: drag the handle (or Up / Down) to change the order
             var hl = Ui.Label("HIDDEN APPS"); hl.Margin = new Thickness(hl.Margin.Left, 14, hl.Margin.Right, hl.Margin.Bottom); ha.Children.Add(hl);
             if (s.HiddenApps.Count == 0) ha.Children.Add(Ui.Small("Hide an app from the switcher with Ctrl+H (or right-click one of its windows). Its windows stay open - they just aren't in the list."));
             foreach (var x in s.HiddenApps.ToList()) { var exe = x; ha.Children.Add(AppRow("eye-slash", exe, "Unhide", "Show its windows in the switcher again", () => { c.UnhideApp(exe); Build(); })); }
-            ha.Children.Add(Ui.Small("Saved by the app's exe name only (like notepad.exe) - never a window title." + (c.Pins.Count > 0 ? " " + c.Pins.Count + (c.Pins.Count == 1 ? " window" : " windows") + " pinned now." : "")));
+            ha.Children.Add(Ui.Small("Saved by the app's exe name only (like notepad.exe) - never a window title." + (s.PinnedApps.Count > 1 ? " Drag the handle (or use the arrows) to change the order; in the switcher, drag a pinned window onto another or press Ctrl+Shift+arrows." : "") + (c.Pins.Count > 0 ? " " + c.Pins.Count + (c.Pins.Count == 1 ? " window" : " windows") + " pinned now." : "")));
             page.Children.Add(Ui.Card(ha));
+
+            // ---- 1.5: per-game exceptions (exe names only) for the Alt+Tab guard and the "it looks like a game" questions
+            page.Children.Add(Ui.Card(GamesCard()));
 
             // ---- 1.2: recently closed windows (memory only); Open app starts the app again - a window's contents can't come back
             var rc = new StackPanel();

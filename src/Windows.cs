@@ -189,6 +189,32 @@ namespace HallowSwitch
             }
             return total;
         }
+        // 1.5: which letters of text a search matched (for the highlight) - the same choices Score makes, for every word of the search
+        // that matches this text (a word that only matched the app name highlights nothing here). Sorted, each index once.
+        public static List<int> Positions(string query, string text)
+        {
+            var r = new SortedSet<int>();
+            if (string.IsNullOrWhiteSpace(query) || string.IsNullOrEmpty(text)) return r.ToList();
+            var t = text.ToLowerInvariant();
+            foreach (var term in query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var q = term.ToLowerInvariant();
+                int at = t.IndexOf(q, StringComparison.Ordinal);
+                if (at >= 0) { for (int i = 0; i < q.Length; i++) r.Add(at + i); continue; }
+                var mine = new List<int>(); int ti = 0; bool ok = true;
+                foreach (var c in q)
+                {
+                    int found = -1;
+                    for (int k = ti; k < t.Length; k++) if (t[k] == c && WordStart(text, k)) { found = k; break; }
+                    int plain = t.IndexOf(c, ti);
+                    if (plain < 0) { ok = false; break; }
+                    if (found < 0 || plain == ti) found = plain;
+                    mine.Add(found); ti = found + 1;
+                }
+                if (ok) foreach (var i in mine) r.Add(i);
+            }
+            return r.ToList();
+        }
         // the list for a search (MRU order kept between equal scores)
         public static List<Win> Filter(List<Win> mruOrdered, string query)
         {

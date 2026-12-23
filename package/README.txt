@@ -1,4 +1,13 @@
-HALLOW SWITCH 1.4 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.5 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.5
+- A larger live preview of the selected window beside the grid (above it on a narrower screen). Ctrl+E turns it on / off.
+- Search: the matching letters light up. Esc clears the search first, then closes the switcher.
+- Several windows at once: Ctrl+click / Shift+click / Ctrl+Space selects them; Delete or Alt+Q closes them after one
+  question, Ctrl+M minimises them. Games are always left out.
+- Drag a pinned window onto another (or Ctrl+Shift+arrows) to change the pin order; Settings > Pinned apps too.
+- Settings > Games: "Always a game" / "Never a game" lists (exe names) for the Alt+Tab game guard - or right-click a
+  window in the switcher.
 
 WHAT'S NEW IN 1.4
 - Same-app cycling: Alt+Shift+` shows only the windows of the app in front (like macOS). Tap it again for the app's
@@ -35,7 +44,7 @@ SWITCHING
   and title. Type to search titles and app names (fuzzy: "inbx" finds Inbox).
 - Arrows / Tab move, Enter switches, Ctrl+1..9 switches to that one, Delete closes the window (asks first for a game),
   Shift+Delete closes all of that app's windows (asks first), Shift+arrows move it to another display,
-  Esc closes the switcher. Click to switch, middle-click to close.
+  Esc clears the search, then closes the switcher. Click to switch, middle-click to close, Ctrl+click to select several.
 - Quick switching: hold Alt, tap ` to move along, let go of Alt to switch.
 - Settings: group by monitor, show / hide minimized windows, windows on other virtual desktops, thumbnails on / off.
 
@@ -48,7 +57,7 @@ REPLACE ALT+TAB (off by default)
 
 PRIVACY
 - Window titles never leave Hallow Switch: not saved, not in status.json, not over the Hallow family pipe. Hidden and
-  pinned apps are saved as exe names only.
+  pinned apps and the game exceptions are saved as exe names only.
 - Crash reports stay on this PC (Settings > About > Crash reports) with your user folder scrubbed out.
 
 UNINSTALL

@@ -19,7 +19,7 @@ namespace HallowSwitch
         static readonly Dictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "Settings", "gear" }, { "Switch windows...", "window-restore" }, { "Pick a key...", "keyboard" }, { "Use the default", "rotate-left" }, { "No hotkey", "ban" },
             { "Cancel", "xmark" }, { "x", "xmark" }, { "Close", "xmark" }, { "OK", "check" }, { "Close it", "trash-can" }, { "Keep", "check" },
-            { "Check for updates", "arrows-rotate" }, { "Updating...", "spinner" }, { "Crash reports", "folder-open" }, { "Quit", "power-off" },
+            { "Preview", "window-maximize" }, { "Check for updates", "arrows-rotate" }, { "Updating...", "spinner" }, { "Crash reports", "folder-open" }, { "Quit", "power-off" },
         };
         static readonly string[][] Prefixes = { new[] { "Update", "download" } };
         public static string ForLabel(string label)

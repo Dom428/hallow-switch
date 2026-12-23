@@ -4,6 +4,34 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.5
+
+- **A larger live preview** of the selected window next to the grid (a quarter of the display, 340-500 px wide), or above it on
+  a narrower display (none on a very narrow one). It's the same kind of DWM thumbnail as the tiles - drawn by Windows' compositor,
+  no screenshot - with the title and a line saying the app, the display, minimized / pinned / a game. It follows the keyboard
+  selection, and the window under the mouse while you point at one. **Ctrl+E** (or the button by the gear) turns it on / off;
+  remembered, and in Settings > The list. Never in the compact list.
+- **Type to search, polished**: the letters the search matched light up in the accent colour (fuzzy too - "inbx" lights I-n-b-x in
+  Inbox). **Esc** now unmarks first, then clears the search, and only then closes the switcher; **Backspace** in an empty search
+  while one app is shown (Alt+Shift+`) goes back to every window, like taking a filter off.
+- **Several windows at once**: **Ctrl+click** marks one more, **Shift+click** marks a range, **Ctrl+Space** marks the selected one,
+  **Ctrl+A** marks every window shown (with search text, Ctrl+A selects the text as usual; Ctrl+Shift+A marks every match). A
+  bar says how many (and how many more are marked outside the search) with Minimise all / Close all / Clear. **Delete** (or
+  **Alt+Q** / Ctrl+Q, like Cmd+Q on a Mac) closes them after **one question** ("Close 3 windows? ..."), each with a normal
+  `WM_CLOSE`; **Ctrl+M** minimises them (without taking the focus, the switcher stays open). **Games are never in a batch** - the
+  question and the note say which were left alone. Alt+Q / Delete with nothing marked closes the selected window, as before; plain
+  Q just types. In Alt+Tab mode Q closes too (Alt+Tab, then Q).
+- **Reorder pins**: drag a pinned window onto another pinned one, or **Ctrl+Shift+arrows** (right-click > Move pin earlier /
+  later). The saved pinned apps follow the same order, so it holds after a restart. Settings > Pinned apps: drag the handle or use
+  the arrows. Still exe names only.
+- **Per-game exceptions**: Settings > Games has **Always a game** and **Never a game** lists (exe names only, typed in or from the
+  switcher's right-click menu: "Always treat as a game" / "Never treat as a game"). They decide what Replace Alt+Tab steps aside
+  for, which Delete asks about, and what close-all / move / batches leave alone. Safety stays: a never-a-game app in D3D exclusive
+  full screen still gets Windows' own Alt+Tab, and while a game from a game library runs next to anti-cheat the hook is still
+  removed completely. Always-a-game apps also count as "a game is running".
+- Polish: the popup is a scroll bar wider when the list scrolls, so the columns never wrap to one.
+- `status.json` gets counts only: `preview`, `neverGames`, `alwaysGames`, `batchCloses`, `minimizes`, `pinMoves`.
+
 ## What's new in 1.4
 
 - **Same-app cycling**: **Alt+Shift+`** (Shift + whatever the switcher key is) opens the switcher with only the windows of the
@@ -74,6 +102,9 @@ itself is possible but **opt-in** - see below for why. Part of the Hallow family
   1.3: **Ctrl+H** hides the selected window's app (right-click > Hide this app; Unhide in Settings).
   1.4: **Alt+Shift+`** shows only the app in front's windows (again = its next one, Alt+` = all again), **Shift+Delete** closes all
   of the selected app's windows (asks first; never games or Hallow apps), **Shift+arrows** move the selected window to another display.
+  1.5: **Ctrl+click / Shift+click / Ctrl+Space / Ctrl+A** mark several, **Delete / Alt+Q** close them (one question), **Ctrl+M**
+  minimises them, **Ctrl+Shift+arrows** (or drag) reorder pins, **Ctrl+E** the preview, **Esc** unmarks, then clears the search,
+  then closes; right-click > Always / Never treat as a game.
 - **Quick switching**: hold Alt, tap ` again to move along (Shift+` back), let go of Alt to switch. One tap and let go keeps it
   open so you can type.
 - **Delete on a game** asks first ("It looks like a game - unsaved progress could be lost") - Enter closes it, Esc keeps it.
@@ -155,7 +186,7 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
 ## Privacy
 
 - Window titles and app names **never leave the app**: not saved (settings hold only options - and, since 1.3, the exe names of
-  hidden and pinned apps, like `notepad.exe`, never a title), not in `status.json`, not over
+  hidden and pinned apps - and since 1.5 the always / never-a-game lists - like `notepad.exe`, never a title), not in `status.json`, not over
   the family pipe (there is no list command - `list` / `windows` / `titles` / `switch` / `close` answer with an error), never in
   crash reports (the user folder and user name are scrubbed, quoted text is blanked).
 - Nothing is sent anywhere; the only network use is the update check against GitHub (asks before installing).
@@ -179,7 +210,8 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
   `monitors`, `switches`, `closes`, `hotkey`, `hotkeyFallback`, `replaceAltTab`, `altTabHook` (installed now),
   `altTabPausedForGame`, `altTabGaveUp`, `altTabSessions`, `altTabGamePasses`, `altTabFallbacks`, `gameRunning`,
   `groupByMonitor`, `thumbnails`, `trayHosted`, `look`, `lastCrash` (1.2: `groupByApp`, `pinnedWindows`, `recentlyClosed`,
-  `reopened`; 1.3: `hiddenApps`, `pinnedApps`; 1.4: `sameAppHotkey`, `sameAppOpens`, `appCloses`, `displayMoves`) - counts and states only.
+  `reopened`; 1.3: `hiddenApps`, `pinnedApps`; 1.4: `sameAppHotkey`, `sameAppOpens`, `appCloses`, `displayMoves`; 1.5: `preview`,
+  `neverGames`, `alwaysGames`, `batchCloses`, `minimizes`, `pinMoves`) - counts and states only.
 - Hub's one tray icon (`tray-host`, `notify Switch\t...`), `theme.json` mode + accent (own accent fuchsia `#E879F9`), crash
   reports in `%APPDATA%\HallowSwitch\crashes` (newest 20, never sent), updates from `Dom428/hallow-switch` releases (SHA-256
   checked, asks first), per-monitor DPI v2 (embedded `app.manifest` + `HallowSwitch.exe.config`), icons from Font Awesome via
@@ -232,6 +264,10 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
   during development (see ROADMAP "First real run").
 - `Delete` in the search box deletes text while there's text after the caret; it closes the window when the caret is at the end
   (Ctrl+W always closes).
+- The preview (1.5) and the batch close / minimise were only drawn and tested on the made-up desktop: the real DWM preview over
+  real windows, minimising real windows without taking the focus, and dragging pins with a real mouse still need a hands-on try.
+- Per-game exceptions (1.5) are Hallow Switch's own - Mixer's and Find's game lists aren't read (yet), and the anti-cheat guard
+  ignores "never a game" on purpose.
 - Game detection is the family's folder rules plus "covers its whole monitor"; a game installed somewhere unusual and running
   windowed isn't recognised (it's then just an ordinary window - Delete closes it without asking).
 
@@ -250,7 +286,7 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
 - **Test mode**: `HALLOW_SWITCH_TESTDIR=<folder>` - data in that folder, its own pipe (`...Switch.<user>.test<n>`) and mutex,
   **no hotkey, no keyboard hook, no foreground hook, no tray, no update check**, a made-up window list, and switching / closing
   only record what they would have done. `HALLOW_SWITCH_TEST_SHOW=1` also shows the windows.
-- **tests\SwitchTests.exe** (332 checks; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
+- **tests\SwitchTests.exe** (446 checks; 1.5 in `SwitchTests15.cs` - the preview's place, size and what it shows, the search highlight, Esc / Backspace / Alt+Q / Ctrl+Space / Ctrl+A / Ctrl+M / Ctrl+E through the popup's key handler (no real keyboard), marking and ranges, batch close asking first and minimise (recorded, never a game), reordering pins and pinned apps, game exceptions in the guard, the controller, the popup and Settings, the hook's Q; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
   "restart", old settings files, and settings.json holding no window title; 1.4 in `SwitchTests14.cs` - which windows a same-app
   cycle visits, the second hotkey (never registered), close all asking first and sending only `WM_CLOSE` (recorded), never for
   games or Hallow apps, display order / neighbours / carrying a window across / workspace coordinates, recorded moves, never a game): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
@@ -262,6 +298,7 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
   real checks: a DWM thumbnail between two off-screen windows the test makes itself, and the real hook for 25 ms passing every
   key on. Files the test makes are deleted by name.
 - `--snap` writes `switcher-{default,search,fuzzy,grouped,compact,alttab,confirm,nomatch}` (1.2: `grouped-app`, `pinned`,
-  `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`; 1.4: `sameapp`, `sameapp-compact`, `closeall`),
+  `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`; 1.4: `sameapp`, `sameapp-compact`, `closeall`; 1.5: `preview-off`,
+  `preview-beside-narrow`, `preview-above`, `marked`, `marked-confirm`, `pinned-moved`, `compact-search`, and `settings-15` / `settings-15-narrow`),
   `settings`, `settings-narrow`,
   `settings-alttab-on` and `notice`, each `-dark` / `-light`.

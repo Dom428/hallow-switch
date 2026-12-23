@@ -1,5 +1,5 @@
 // Hallow Switch settings: %APPDATA%\HallowSwitch\settings.json (also status.json and crashes\ there). No window title is ever
-// saved - the recently-used order lives in memory only. 1.3: hidden and pinned apps are saved as exe names only (like "notepad.exe").
+// saved - the recently-used order lives in memory only. 1.3: hidden and pinned apps are saved as exe names only (like "notepad.exe"); 1.5: so are the game exceptions.
 // Developer tests: HALLOW_SWITCH_TESTDIR = the data folder; no hotkey, no keyboard hook, no foreground-window hook, no tray, no
 // update check, a made-up window list, and switching / closing only records what it would have done.
 using System;
@@ -40,6 +40,10 @@ namespace HallowSwitch
         [DataMember] public List<string> PinnedApps = new List<string>();
         public const int MaxApps = 50;
         [DataMember] public bool SameAppKey = true;             // 1.4: Shift + the hotkey (Alt+Shift+`) cycles only the windows of the app in front
+        [DataMember] public bool Preview = true;                // 1.5: a larger live preview of the selected window beside / above the grid (Ctrl+E)
+        // 1.5: per-game exceptions for the Alt+Tab guard and the "it looks like a game" questions - exe names only, like hidden apps
+        [DataMember] public List<string> NeverGames = new List<string>();
+        [DataMember] public List<string> AlwaysGames = new List<string>();
         // ---- family
         [DataMember] public bool UseHallowIcon = true;
         [DataMember] public bool UseHallowAccent = true;
@@ -48,9 +52,9 @@ namespace HallowSwitch
         [DataMember] public string LastCrashShown;
         [DataMember] public bool TrayHintShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { SameAppKey = true; ShowMinimized = true; ReleaseToSwitch = true; Thumbnails = true; AskBeforeClosingGames = true; UseHallowIcon = true; UseHallowAccent = true; Look = HallowSwitch.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { SameAppKey = true; Preview = true; ShowMinimized = true; ReleaseToSwitch = true; Thumbnails = true; AskBeforeClosingGames = true; UseHallowIcon = true; UseHallowAccent = true; Look = HallowSwitch.Look.Follow; }
 
-        public void Fix() { Look = HallowSwitch.Look.Normalize(Look); HiddenApps = ExeList(HiddenApps); PinnedApps = ExeList(PinnedApps); }
+        public void Fix() { Look = HallowSwitch.Look.Normalize(Look); HiddenApps = ExeList(HiddenApps); PinnedApps = ExeList(PinnedApps); AlwaysGames = ExeList(AlwaysGames); NeverGames = ExeList(NeverGames); NeverGames.RemoveAll(x => AlwaysGames.Contains(x)); }
         // a clean list: exe names only, lower case, each once (anything that isn't a plain file name is dropped)
         static List<string> ExeList(List<string> l)
         {

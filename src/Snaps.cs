@@ -27,6 +27,9 @@ namespace HallowSwitch
                     if (text != null) p.Text = text;
                     if (name == "confirm") { p.Select(p.Shown.FindIndex(w => w.IsGame)); p.AskClose(p.SelectedWin); }
                     if (name == "closeall") { p.Select(p.Shown.FindIndex(w => w.ProcessName == "writer")); p.AskCloseSelectedApp(); }   // 1.4
+                    if (name == "marked" || name == "marked-confirm") { foreach (var t in new[] { "Inbox (3) - Mail", "Aurora Drift", "Terminal" }) p.ToggleMark(p.Shown.First(w => w.Title == t)); }   // 1.5
+                    if (name == "marked-confirm") p.AskCloseMarked();
+                    if (name == "pinned-moved") p.MovePinnedSelected(1);
                     Snap.Save(p, Path.Combine(dir, "switcher-" + name + "-" + look + ".png"), p.Width, 0);
                     p.Close();
                 };
@@ -38,6 +41,16 @@ namespace HallowSwitch
                 shot("alttab", null, "alttab", null, 1);
                 shot("confirm", null, "hotkey", null, 1);
                 shot("nomatch", null, "hotkey", "spreadsheet", 1);
+                // 1.5: the preview off / above the grid on a narrower display; several windows marked (and the question); compact search
+                shot("preview-off", p => p.Preview = false, "hotkey", null, 1);
+                foreach (var narrow in new[] { 1100.0, 900.0 })
+                {
+                    var p = c.MakePopup(); p.Monitors = c.MonitorCount; p.Fill(c.CurrentList(null), 1, "hotkey"); p.SizeFor(narrow, 1040);
+                    Snap.Save(p, Path.Combine(dir, "switcher-preview-" + (narrow < 1000 ? "above" : "beside-narrow") + "-" + look + ".png"), p.Width, 0);
+                    p.Close();
+                }
+                shot("marked", p => { }, "hotkey", null, 1);
+                shot("compact-search", p => p.Thumbnails = false, "hotkey", "no", 1);
 
                 // 1.2: a second made-up Writer window (so an app group has two), grouped by app, pinned windows on top, recently closed
                 var api = ((FakeWindowSource)c.Source).Api;
@@ -57,6 +70,8 @@ namespace HallowSwitch
                 var l0 = c.CurrentList(null);
                 c.Pins.Toggle(l0.First(w => w.Title == "Terminal").Handle); c.Pins.Toggle(l0.First(w => w.Title.StartsWith("Inbox")).Handle);
                 shot("pinned", null, "hotkey", null, 1);
+                shot("marked-confirm", null, "hotkey", null, 1);   // 1.5 (with the second Writer window there)
+                shot("pinned-moved", p => { }, "hotkey", null, 0);  // 1.5: Ctrl+Shift+Right on the first pin
                 shot("pinned-grouped", p => p.GroupByApp = true, "hotkey", null, 1);
                 api.Windows.RemoveAll(w => w.Title == "Weekend playlist - Music" || w.Title == "Recipe ideas - Notes" || w.Title == "Calculator");
                 c.Now = () => t0.AddMinutes(12); c.CurrentList(null);
@@ -73,6 +88,12 @@ namespace HallowSwitch
                 Snap.Save(sw, Path.Combine(dir, "settings-narrow-" + look + ".png"), 560, 0);   // v1.1: the window's minimum width
                 c.S.ReplaceAltTab = true; sw.Build();
                 Snap.Save(sw, Path.Combine(dir, "settings-alttab-on-" + look + ".png"), 760, 0);
+                // 1.5: three pinned apps in an order, and per-game exceptions (made-up exe names)
+                c.S.PinnedApps.Add("mail.exe"); c.S.PinnedApps.Add("writer.exe");
+                c.S.AlwaysGames.Add("auroradrift.exe"); c.S.NeverGames.Add("videoplayer.exe"); c.S.NeverGames.Add("launcher.exe");
+                sw.Build();
+                Snap.Save(sw, Path.Combine(dir, "settings-15-" + look + ".png"), 760, 0);
+                Snap.Save(sw, Path.Combine(dir, "settings-15-narrow-" + look + ".png"), 560, 0);
                 sw.CloseForReal();
 
                 var n = new Notice(); n.SetMessage("triangle-exclamation", "Windows didn't let that window come to the front - click it in the taskbar.");

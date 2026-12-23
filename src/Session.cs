@@ -26,6 +26,14 @@ namespace HallowSwitch
             order.Add(h); return true;
         }
         public void Forget(IntPtr h) { order.Remove(h); }
+        // 1.5: a new order (drag / Ctrl+Shift+arrows) - each window once, at most Max
+        public void SetOrder(IEnumerable<IntPtr> handles)
+        {
+            var r = new List<IntPtr>();
+            foreach (var h in handles ?? new IntPtr[0]) if (h != IntPtr.Zero && !r.Contains(h) && r.Count < Max) r.Add(h);
+            order.Clear(); order.AddRange(r);
+        }
+        public List<IntPtr> Order { get { return order.ToList(); } }
         public void Prune(ICollection<IntPtr> alive) { order.RemoveAll(h => !alive.Contains(h)); }
         // pinned windows first (in the order they were pinned), then the rest as they were; Order is renumbered
         public List<Win> Apply(List<Win> list) { return Apply(list, null); }

@@ -26,6 +26,7 @@ namespace HallowSwitch
         void AltDance(Action inside);
         void SwitchTo(IntPtr h);
         bool PostClose(IntPtr h);
+        bool Minimize(IntPtr h);              // 1.5: several at once (Ctrl+M) - SW_SHOWMINNOACTIVE, so the switcher keeps the focus
         // 1.4: move to another display (Shift+arrows)
         List<MonitorArea> MonitorAreas();     // MonitorMath.Order: the primary first, then left to right
         WinPlace GetPlace(IntPtr h);          // null = gone
@@ -88,6 +89,7 @@ namespace HallowSwitch
         }
         public void SwitchTo(IntPtr h) { Native.SwitchToThisWindow(h, true); }
         public bool PostClose(IntPtr h) { return Native.PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }   // WM_CLOSE
+        public bool Minimize(IntPtr h) { return Native.IsWindow(h) && Native.ShowWindowAsync(h, 7); }         // SW_SHOWMINNOACTIVE
 
         // ---- 1.4: move to another display
         public List<MonitorArea> MonitorAreas()
@@ -157,6 +159,8 @@ namespace HallowSwitch
         public void SwitchTo(IntPtr h) { Log.Add("switchto"); if (WorksAt == "switchto") Fg = h; }
         public readonly List<IntPtr> Closed = new List<IntPtr>();
         public bool PostClose(IntPtr h) { Log.Add("close"); Closed.Add(h); return true; }
+        public readonly List<IntPtr> MinimizedNow = new List<IntPtr>();   // 1.5
+        public bool Minimize(IntPtr h) { Log.Add("minimize"); if (!Alive.Contains(h)) return false; MinimizedNow.Add(h); Minimized.Add(h); return true; }
 
         // 1.4: two made-up 1920x1080 displays side by side (a 40 px taskbar at the bottom); places are only written down here
         public List<MonitorArea> Mons = new List<MonitorArea> { new MonitorArea(0, 0, 1920, 1080, 40), new MonitorArea(1920, 0, 3840, 1080, 40) };

@@ -200,11 +200,15 @@ namespace HallowSwitch
         }
 
         // what's in front right now (gathered quickly in the hook - cached process facts, two cheap window calls)
-        public struct Front { public bool GameProcess, CoversMonitor, Shell, OwnWindow; public int NotificationState; }
-        // true = leave Alt+Tab to Windows
+        public struct Front { public bool GameProcess, CoversMonitor, Shell, OwnWindow; public int NotificationState; public GameRule Rule; }
+        // true = leave Alt+Tab to Windows. 1.5: the user's exceptions (by exe name) come first - "always a game" always passes Alt+Tab
+        // on; "never a game" takes it even full screen, except over D3D exclusive full screen (state 3), where a window popping up
+        // would minimize the app.
         public static bool GameInFront(Front f)
         {
             if (f.OwnWindow) return false;
+            if (f.Rule == GameRule.Always) return true;
+            if (f.Rule == GameRule.Never) return f.NotificationState == 3;
             if (f.GameProcess) return true;
             int s = f.NotificationState; if (s == 2 || s == 3 || s == 4) return true;   // busy / D3D full screen / presentation
             return f.CoversMonitor && !f.Shell;                                          // borderless full screen

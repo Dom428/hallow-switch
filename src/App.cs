@@ -22,14 +22,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyProduct("Hallow Switch")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A better Alt+Tab: live thumbnails, type to search, most recently used first")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace HallowSwitch
 {
     public static class Program
     {
-        public const string Version = "1.4";
+        public const string Version = "1.5";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -164,6 +164,7 @@ namespace HallowSwitch
             fake = snap || Paths.TestMode;
             Games = new GameWatcher(procs ?? (fake ? (IProcessSource)new FakeProcesses() : new RealProcesses()));
             if (!fake) Games.FindRoots();
+            Games.Extra = () => GameRules.Keys(S.AlwaysGames).ToList();   // 1.5: "always a game" also counts as a game running
             if (source != null) Source = source;
             else if (fake) Source = new FakeWindowSource(FakeWinApi.Sample());
             else Source = new RealWindowSource { GameCheck = IsGameWindow };
@@ -230,6 +231,9 @@ namespace HallowSwitch
         public bool IsGameWindow(Win w)
         {
             if (w == null) return false;
+            var rule = RuleOf(w);   // 1.5: the user's exceptions first
+            if (rule == GameRule.Always) return true;
+            if (rule == GameRule.Never) return false;
             if (w.IsGame) return true;
             lock (gameLock) { bool g; if (gamePid.TryGetValue(w.Pid, out g)) return g; }
             bool game = Games.IsGame(new ProcInfo { Pid = w.Pid, Name = (w.ProcessName ?? "").ToLowerInvariant(), Path = w.ExePath }, new HashSet<string>());
@@ -248,6 +252,7 @@ namespace HallowSwitch
             if (fg == IntPtr.Zero) return false;
             int pid; Native.GetWindowThreadProcessId(fg, out pid);
             var f = new GameGuard.Front { NotificationState = notifyState, OwnWindow = pid == Native.GetCurrentProcessId() };
+            if (pid != 0 && (S.NeverGames.Count > 0 || S.AlwaysGames.Count > 0)) { var exe = Native.ExePath(pid); f.Rule = exe == null ? GameRule.Auto : GameRules.Of(Path.GetFileName(exe), S.NeverGames, S.AlwaysGames); }   // 1.5
             lock (gameLock) { bool g; f.GameProcess = gamePid.TryGetValue(pid, out g) && g; }
             if (!f.GameProcess && pid != 0)
             {
@@ -324,6 +329,7 @@ namespace HallowSwitch
         {
             var o = Options(); if (Source.Fake) o.OwnPid = 0;
             var list = Source.Snapshot(o, reasons);
+            if (S.NeverGames.Count > 0 || S.AlwaysGames.Count > 0) foreach (var w in list) w.IsGame = GameRules.Apply(RuleOf(w), w.IsGame);   // 1.5
             var handles = list.Select(w => w.Handle).ToList();
             Mru.Seed(handles); seeded = true;
             Mru.Prune(new HashSet<IntPtr>(handles.Concat(new[] { IntPtr.Zero })));
@@ -396,6 +402,63 @@ namespace HallowSwitch
         }
         public int Reopens;
         public void SetGroupByApp(bool on) { S.GroupByApp = on; S.Save(); if (Popup != null) Popup.GroupByApp = on; WriteStatus(false); }
+
+        // ---- 1.5: the preview, several windows at once, reordering pins, game exceptions
+        public int BatchCloses, Minimizes, PinMoves;   // counts for status.json
+        public void SetPreview(bool on) { S.Preview = on; S.Save(); if (Popup != null) Popup.Preview = on; WriteStatus(false); }
+        public GameRule RuleOf(Win w) { return w == null ? GameRule.Auto : GameRules.Of(AppIds.Of(w), S.NeverGames, S.AlwaysGames); }
+        // "always a game" / "never a game" / back to automatic, by exe name; -> a short message
+        public string SetGameRule(string exe, GameRule rule)
+        {
+            var e = GameRules.Set(S, exe, rule);
+            if (e == null) return AppIds.Normalize(exe) == null ? "That isn't an app's exe name (like game.exe)." : "That list has " + SwitchSettings.MaxApps + " apps already - remove one first.";
+            lock (gameLock) gamePid.Clear();   // asked again with the new lists
+            S.Save(); CheckGames(); WriteStatus(false);
+            return rule == GameRule.Always ? e + " is always treated as a game" : rule == GameRule.Never ? e + " is never treated as a game" : e + " is detected automatically again";
+        }
+        public string SetGameRule(Win w, GameRule rule)
+        {
+            var exe = AppIds.Of(w);
+            if (exe == null) return "Hallow Switch doesn't know which app that is.";
+            return SetGameRule(exe, rule);
+        }
+        // Ctrl+M: minimise the marked windows (games left alone); -> what happened
+        public string MinimizeMany(List<Win> windows)
+        {
+            var plan = Batch.Plan(windows, IsGameWindow);
+            int n = 0;
+            foreach (var w in plan.Windows) { if (w.Minimized) { n++; continue; } if (Actions.Minimize(w.Handle)) { w.Minimized = true; n++; } }
+            if (n > 0) Minimizes++;
+            WriteStatus(false);
+            return plan.Windows.Count == 0 ? (plan.Skipped.Count > 0 ? "Games are left alone - minimise one from the game itself." : "Nothing to minimise.") : Batch.Done("Minimised", n, plan);
+        }
+        // after the question: the same polite WM_CLOSE to each marked window - never a game, never a killed process
+        public int CloseMany(List<Win> windows)
+        {
+            var plan = Batch.Plan(windows, IsGameWindow);
+            int n = 0;
+            foreach (var w in plan.Windows) { if (Front.Close(Actions, w.Handle)) { n++; Closes++; Mru.Forget(w.Handle); WinIcons.Forget(w.Handle); } }
+            if (n > 0) BatchCloses++;
+            WriteStatus(false);
+            return n;
+        }
+        // drag / Ctrl+Shift+arrows: the pinned windows in their new order. Windows pinned only through their app become window pins
+        // too (so the order sticks), and the saved pinned apps follow the same order (exe names only).
+        public void ReorderPins(List<Win> pinnedInOrder)
+        {
+            if (pinnedInOrder == null) return;
+            Pins.SetOrder(pinnedInOrder.Select(w => w.Handle));
+            var apps = PinOrder.AppsFollow(pinnedInOrder, S.PinnedApps);
+            if (!apps.SequenceEqual(S.PinnedApps)) { S.PinnedApps = apps; S.Save(); }
+            PinMoves++; WriteStatus(false);
+        }
+        // Settings > Pinned apps: drag a row, or Up / Down
+        public bool MovePinnedApp(int from, int to)
+        {
+            if (!PinOrder.Move(S.PinnedApps, from, to)) return false;
+            S.Save(); PinMoves++; WriteStatus(false);
+            return true;
+        }
         public SwitchPopup MakePopup()
         {
             var p = new SwitchPopup
@@ -409,7 +472,11 @@ namespace HallowSwitch
                 Reorder = l => Pins.Apply(Visible(l.OrderBy(w => Mru.Rank(w.Handle)).ToList()), S.PinnedApps),
                 HideApp = HideApp,   // 1.3
                 CloseAppWindows = l => CloseApp(l), MoveToDisplay = MoveToDisplay,   // 1.4
+                // 1.5
+                Preview = S.Preview, FullList = () => CurrentList(null), MinimizeWindows = MinimizeMany, CloseMarkedWindows = l => CloseMany(l),
+                PinsReordered = ReorderPins, SetGameRule = SetGameRule, GameRuleOf = RuleOf,
             };
+            p.PreviewChanged = on => { S.Preview = on; S.Save(); WriteStatus(false); };
             p.Note = msg => Flash("circle-info", msg, 3.5);
             p.GroupByAppChanged = on => { S.GroupByApp = on; S.Save(); WriteStatus(false); };
             p.Said = msg => Flash("check", msg, 2);
@@ -690,12 +757,13 @@ namespace HallowSwitch
                 { "groupByApp", S.GroupByApp }, { "pinnedWindows", Pins.Count }, { "recentlyClosed", Closed.Count }, { "reopened", Reopens },   // 1.2: counts only
                 { "hiddenApps", S.HiddenApps.Count }, { "pinnedApps", S.PinnedApps.Count },   // 1.3: counts only
                 { "sameAppHotkey", SameAppHotkeyActive }, { "sameAppOpens", SameAppOpens }, { "appCloses", AppCloses }, { "displayMoves", DisplayMoves },   // 1.4: counts only
+                { "preview", S.Preview }, { "neverGames", S.NeverGames.Count }, { "alwaysGames", S.AlwaysGames.Count }, { "batchCloses", BatchCloses }, { "minimizes", Minimizes }, { "pinMoves", PinMoves },   // 1.5: counts only
                 { "trayHosted", hostedByHub }, { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)
         {
             if (SnapMode) return;
-            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count + "|" + SameAppHotkeyActive + "|" + SameAppOpens + "|" + AppCloses + "|" + DisplayMoves;
+            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count + "|" + SameAppHotkeyActive + "|" + SameAppOpens + "|" + AppCloses + "|" + DisplayMoves + "|" + S.Preview + S.NeverGames.Count + "|" + S.AlwaysGames.Count + "|" + BatchCloses + "|" + Minimizes + "|" + PinMoves;
             if (!force && key == lastStatus) return; lastStatus = key;
             if (statusSoon == null) { statusSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) }; statusSoon.Tick += (s, e) => { statusSoon.Stop(); var json = StatusJson(); new Thread(() => Family.WriteStatus(json)) { IsBackground = true }.Start(); }; }
             statusSoon.Stop(); statusSoon.Start();
