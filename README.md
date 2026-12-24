@@ -4,6 +4,22 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.6
+
+- **Move several windows at once**: with windows marked (Ctrl+click, Shift+click, Ctrl+Space, Ctrl+A), **Shift+arrows** move **all
+  of them**, each to the display that way from the one it's on - the same place maths as a single move (relative place and size,
+  maximized stays maximized, always inside the work area). So with two displays, marked windows on different ones swap over. They
+  stay marked, so you can move them on; Esc unmarks. With nothing marked, Shift+arrows move the selected window exactly as before.
+- **What can't be moved is skipped, the rest still move**: a game (**never moved**; when unsure it counts as one), a window Windows
+  won't let go of (running as administrator), a hidden or hung one, one on another virtual desktop, one that has closed. One line says
+  so: "Moved 2 windows to Display 2, skipped 1: a game".
+- **The bar for marked windows says what the keys do** (Del close, Ctrl+M minimise, Shift+arrows move, Esc unmark) and has a **Move
+  all** button (to the next display). The right-click menu has Close / Minimise / Move for the marked ones too.
+- **Mark all windows of an app**: **Ctrl+Shift+Space** marks every window of the selected window's app (again unmarks them), or
+  right-click > "Select all 2 Writer windows". Only windows the search shows.
+- Switches, tabs and option buttons work for screen readers and other accessibility tools.
+- The Alt+Tab hook is unchanged. `status.json` gets one more count: `batchMoves` (`displayMoves` counts every window moved).
+
 ## What's new in 1.5
 
 - **A larger live preview** of the selected window next to the grid (a quarter of the display, 340-500 px wide), or above it on
@@ -105,6 +121,7 @@ itself is possible but **opt-in** - see below for why. Part of the Hallow family
   1.5: **Ctrl+click / Shift+click / Ctrl+Space / Ctrl+A** mark several, **Delete / Alt+Q** close them (one question), **Ctrl+M**
   minimises them, **Ctrl+Shift+arrows** (or drag) reorder pins, **Ctrl+E** the preview, **Esc** unmarks, then clears the search,
   then closes; right-click > Always / Never treat as a game.
+  1.6: **Shift+arrows** with windows marked move all of them, **Ctrl+Shift+Space** marks every window of the selected app.
 - **Quick switching**: hold Alt, tap ` again to move along (Shift+` back), let go of Alt to switch. One tap and let go keeps it
   open so you can type.
 - **Delete on a game** asks first ("It looks like a game - unsaved progress could be lost") - Enter closes it, Esc keeps it.
@@ -266,6 +283,8 @@ a notice says so. Each step is checked with `GetForegroundWindow`.
   (Ctrl+W always closes).
 - The preview (1.5) and the batch close / minimise were only drawn and tested on the made-up desktop: the real DWM preview over
   real windows, minimising real windows without taking the focus, and dragging pins with a real mouse still need a hands-on try.
+- Moving several windows (1.6) was only tried on made-up displays and recorded moves: real windows on displays with different scaling
+  still need a hands-on try.
 - Per-game exceptions (1.5) are Hallow Switch's own - Mixer's and Find's game lists aren't read (yet), and the anti-cheat guard
   ignores "never a game" on purpose.
 - Game detection is the family's folder rules plus "covers its whole monitor"; a game installed somewhere unusual and running
@@ -286,7 +305,7 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
 - **Test mode**: `HALLOW_SWITCH_TESTDIR=<folder>` - data in that folder, its own pipe (`...Switch.<user>.test<n>`) and mutex,
   **no hotkey, no keyboard hook, no foreground hook, no tray, no update check**, a made-up window list, and switching / closing
   only record what they would have done. `HALLOW_SWITCH_TEST_SHOW=1` also shows the windows.
-- **tests\SwitchTests.exe** (446 checks; 1.5 in `SwitchTests15.cs` - the preview's place, size and what it shows, the search highlight, Esc / Backspace / Alt+Q / Ctrl+Space / Ctrl+A / Ctrl+M / Ctrl+E through the popup's key handler (no real keyboard), marking and ranges, batch close asking first and minimise (recorded, never a game), reordering pins and pinned apps, game exceptions in the guard, the controller, the popup and Settings, the hook's Q; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
+- **tests\SwitchTests.exe** (495 checks; 1.6 in `SwitchTests16.cs` - several marked windows moved (recorded: the same places as single moves, what is skipped and why, never a game), marking an app's windows, the hint and the menu, the hook's decisions unchanged; 1.5 in `SwitchTests15.cs` - the preview's place, size and what it shows, the search highlight, Esc / Backspace / Alt+Q / Ctrl+Space / Ctrl+A / Ctrl+M / Ctrl+E through the popup's key handler (no real keyboard), marking and ranges, batch close asking first and minimise (recorded, never a game), reordering pins and pinned apps, game exceptions in the guard, the controller, the popup and Settings, the hook's Q; 1.2 in `SwitchTests12.cs`, 1.3 in `SwitchTests13.cs` - hiding, unhiding, pins after a
   "restart", old settings files, and settings.json holding no window title; 1.4 in `SwitchTests14.cs` - which windows a same-app
   cycle visits, the second hotkey (never registered), close all asking first and sending only `WM_CLOSE` (recorded), never for
   games or Hallow apps, display order / neighbours / carrying a window across / workspace coordinates, recorded moves, never a game): the Alt+Tab filter on made-up windows (tool, no-activate, owned / hidden owner /
@@ -299,6 +318,7 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to i
   key on. Files the test makes are deleted by name.
 - `--snap` writes `switcher-{default,search,fuzzy,grouped,compact,alttab,confirm,nomatch}` (1.2: `grouped-app`, `pinned`,
   `pinned-grouped`, `closed`, `closed-search`, `closed-compact`; 1.3: `hidden`; 1.4: `sameapp`, `sameapp-compact`, `closeall`; 1.5: `preview-off`,
-  `preview-beside-narrow`, `preview-above`, `marked`, `marked-confirm`, `pinned-moved`, `compact-search`, and `settings-15` / `settings-15-narrow`),
+  `preview-beside-narrow`, `preview-above`, `marked`, `marked-confirm`, `pinned-moved`, `compact-search`, and `settings-15` / `settings-15-narrow`;
+  1.6: `marked-compact`, `marked-compact-search`, `marked-moved`, and `menu-marked`, `notice-moved`),
   `settings`, `settings-narrow`,
   `settings-alttab-on` and `notice`, each `-dark` / `-light`.

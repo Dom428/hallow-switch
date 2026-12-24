@@ -50,6 +50,14 @@ namespace HallowSwitch
                     p.Close();
                 }
                 shot("marked", p => { }, "hotkey", null, 1);
+                // 1.6: several marked in the compact list, and the right-click menu's part about them (drawn on its own - no menu is opened)
+                {
+                    var p = c.MakePopup(); p.Monitors = c.MonitorCount; p.Thumbnails = false; p.Fill(c.CurrentList(null), 1, "hotkey"); p.SizeFor(1920, 1040);
+                    foreach (var t in new[] { "Inbox (3) - Mail", "Aurora Drift", "Terminal" }) p.ToggleMark(p.Shown.First(w => w.Title == t));
+                    Snap.Save(p, Path.Combine(dir, "switcher-marked-compact-" + look + ".png"), p.Width, 0);
+                    p.Text = "mail"; Snap.Save(p, Path.Combine(dir, "switcher-marked-compact-search-" + look + ".png"), p.Width, 0);
+                    p.Close();
+                }
                 shot("compact-search", p => p.Thumbnails = false, "hotkey", "no", 1);
 
                 // 1.2: a second made-up Writer window (so an app group has two), grouped by app, pinned windows on top, recently closed
@@ -67,6 +75,16 @@ namespace HallowSwitch
                     p.Close();
                 }
                 shot("closeall", null, "hotkey", null, 1);
+                // 1.6: both Writer windows marked at once (Ctrl+Shift+Space), then moved with Shift+Right (only recorded)
+                {
+                    var p = c.MakePopup(); p.Monitors = c.MonitorCount; p.GroupByMonitor = true; p.Fill(c.CurrentList(null), 1, "hotkey"); p.SizeFor(1920, 1040);
+                    var writer = p.Shown.First(w => w.ProcessName == "writer"); p.MarkApp(writer);
+                    Snap.SaveMenu(p.MarkMenu(writer), Path.Combine(dir, "menu-marked-" + look + ".png"));
+                    foreach (var w in p.Shown) ((RecordingActions)c.Actions).Alive.Add(w.Handle);
+                    p.MoveSelected(KeyAction.Right);
+                    Snap.Save(p, Path.Combine(dir, "switcher-marked-moved-" + look + ".png"), p.Width, 0);
+                    p.Close();
+                }
                 var l0 = c.CurrentList(null);
                 c.Pins.Toggle(l0.First(w => w.Title == "Terminal").Handle); c.Pins.Toggle(l0.First(w => w.Title.StartsWith("Inbox")).Handle);
                 shot("pinned", null, "hotkey", null, 1);
@@ -97,7 +115,9 @@ namespace HallowSwitch
                 sw.CloseForReal();
 
                 var n = new Notice(); n.SetMessage("triangle-exclamation", "Windows didn't let that window come to the front - click it in the taskbar.");
-                Snap.Save(n, Path.Combine(dir, "notice-" + look + ".png"), 420, 0); n.Close();
+                Snap.Save(n, Path.Combine(dir, "notice-" + look + ".png"), 420, 0);
+                n.SetMessage("check", "Moved 2 windows to Display 2, skipped 3: a game, closed, not allowed by Windows");   // 1.6
+                Snap.Save(n, Path.Combine(dir, "notice-moved-" + look + ".png"), 440, 0); n.Close();
             }
             Console.WriteLine("Snapshots in " + dir);
         }

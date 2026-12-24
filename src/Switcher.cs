@@ -31,6 +31,7 @@ namespace HallowSwitch
         List<MonitorArea> MonitorAreas();     // MonitorMath.Order: the primary first, then left to right
         WinPlace GetPlace(IntPtr h);          // null = gone
         bool SetPlace(IntPtr h, WinPlace p);
+        bool CanMove(IntPtr h);               // 1.6: several at once - false = hidden (moving could show it) or hung (it would hold up the rest)
     }
 
     public static class Front
@@ -103,6 +104,7 @@ namespace HallowSwitch
             }, IntPtr.Zero);
             return MonitorMath.Order(l);
         }
+        public bool CanMove(IntPtr h) { return Native.IsWindowVisible(h) && !Native.IsHungAppWindow(h); }
         static bool ToolWindow(IntPtr h) { return (Native.GetWindowLong(h, -20) & 0x80) != 0; }   // its placement is in screen coordinates
         public WinPlace GetPlace(IntPtr h)
         {
@@ -167,6 +169,8 @@ namespace HallowSwitch
         public readonly Dictionary<IntPtr, WinPlace> Places = new Dictionary<IntPtr, WinPlace>();
         public readonly List<KeyValuePair<IntPtr, WinPlace>> Moved = new List<KeyValuePair<IntPtr, WinPlace>>();
         public List<MonitorArea> MonitorAreas() { return Mons; }
+        public readonly HashSet<IntPtr> Hidden = new HashSet<IntPtr>(), Admin = new HashSet<IntPtr>();   // 1.6: made-up hidden windows, and ones Windows refuses to move
+        public bool CanMove(IntPtr h) { return !Hidden.Contains(h); }
         public WinPlace GetPlace(IntPtr h)
         {
             if (!Alive.Contains(h)) return null;
@@ -176,7 +180,7 @@ namespace HallowSwitch
         public bool SetPlace(IntPtr h, WinPlace p)
         {
             Log.Add("move");
-            if (!Alive.Contains(h) || p == null) return false;
+            if (!Alive.Contains(h) || Admin.Contains(h) || p == null) return false;
             Places[h] = p; Moved.Add(new KeyValuePair<IntPtr, WinPlace>(h, p)); return true;
         }
     }

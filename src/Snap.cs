@@ -13,6 +13,15 @@ namespace HallowSwitch
     {
         public static bool On;
 
+        // 1.6: menu items drawn in a menu that is never opened
+        public static void SaveMenu(System.Collections.Generic.IEnumerable<System.Windows.Controls.MenuItem> items, string path)
+        {
+            var m = new System.Windows.Controls.ContextMenu(); foreach (var i in items) m.Items.Add(i);
+            m.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); m.Arrange(new Rect(m.DesiredSize)); m.UpdateLayout();
+            var bmp = new RenderTargetBitmap((int)Math.Ceiling(m.DesiredSize.Width), (int)Math.Ceiling(m.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32); bmp.Render(m);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(path)) enc.Save(f);
+        }
         public static void Save(Window win, string path, double width, double height) { Save(win, path, width, height, null); }
         // v3.26 inspect: looks at the rendered tree before it goes back into the window (the live light / dark test)
         public static void Save(Window win, string path, double width, double height, Action<Visual> inspect)

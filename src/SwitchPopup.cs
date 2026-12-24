@@ -6,6 +6,7 @@
 // or above the grid (Ctrl+E); the search's matching letters are highlighted, Esc clears the search before it closes; Ctrl+click /
 // Shift+click / Ctrl+Space mark several windows to close (Del / Alt+Q, asks first) or minimise (Ctrl+M) at once - games are never in a
 // batch; drag a pinned window onto another (or Ctrl+Shift+arrows) to reorder the pins; right-click: always / never treat as a game.
+// 1.6: with windows marked, Shift+arrows move all of them; Ctrl+Shift+Space (or right-click) marks every window of the selected app.
 // The window is not layered (AllowsTransparency off) - DWM thumbnails are only drawn into ordinary windows.
 using System;
 using System.Collections.Generic;
@@ -63,6 +64,7 @@ namespace HallowSwitch
         public Action<bool> PreviewChanged;
         public Func<List<Win>> FullList;                  // Backspace in an empty search while one app is shown: every window again
         public Func<List<Win>, string> MinimizeWindows;   // -> what happened
+        public Func<List<Win>, KeyAction, string> MoveWindows;   // 1.6: several to another display -> what happened
         public Action<List<Win>> CloseMarkedWindows;      // after the question: a normal WM_CLOSE to each
         public Action<List<Win>> PinsReordered;           // the pinned windows in their new order
         public Func<Win, GameRule, string> SetGameRule;   // -> a short message
@@ -86,6 +88,10 @@ namespace HallowSwitch
         public string PreviewSubText { get { return previewSub.Text; } }
         readonly Border markBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 3, 4, 3), Margin = new Thickness(Pad, 4, Pad, 10) };
         readonly TextBlock markText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock markHint = new TextBlock { FontSize = 11.5, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };   // 1.6
+        Button mkMove;
+        public string MarkHintText { get { return markHint.Text; } }
+        public bool MoveAllShown { get { return mkMove.Visibility == Visibility.Visible; } }
         public bool MarkBarShown { get { return markBar.Visibility == Visibility.Visible; } }
         public string MarkBarText { get { return markText.Text; } }
         Button previewBtn;
@@ -169,8 +175,11 @@ namespace HallowSwitch
             var mkClear = Ui.Ghost("Clear", "Unmark them (Esc)", ClearMarks);
             var mkClose = Ui.Ghost("Close all", "Close the marked windows (Del or Alt+Q) - asks first, games are left alone", () => AskCloseMarked());
             var mkMin = Ui.Ghost("Minimise all", "Minimise the marked windows (Ctrl+M) - games are left alone", () => MinimizeMarked());
-            foreach (var b in new[] { mkClear, mkClose, mkMin }) { b.Focusable = false; b.Margin = new Thickness(4, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); mb.Children.Add(b); }
-            mb.Children.Add(markText);
+            mkMove = Ui.Ghost("Move all", "Move the marked windows to the next display (Shift+arrows pick which way) - games are left alone", () => MoveMarked(KeyAction.Right));   // 1.6
+            foreach (var b in new[] { mkClear, mkClose, mkMove, mkMin }) { b.Focusable = false; b.Margin = new Thickness(4, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(b, Dock.Right); mb.Children.Add(b); }
+            markHint.Foreground = Ui.Res("Muted");
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(markText); words.Children.Add(markHint);
+            mb.Children.Add(words);
             markBar.Child = mb;
 
             var root = new DockPanel();
@@ -416,7 +425,7 @@ namespace HallowSwitch
             countText.Text = CountLine(filtered.Count);
             hintText.Text = HintLine();
             hintText.ToolTip = Mode == "alttab" ? null : "Enter switch  ·  Del or Alt+Q close  ·  Shift+Del close all of the app" + (Monitors > 1 ? "  ·  Shift+arrows move to another display" : "") + "\nCtrl+P pin  ·  Ctrl+Shift+arrows (or drag) reorder pins  ·  Ctrl+H hide app  ·  Ctrl+G group by app  ·  Ctrl+1..9 switch to that one"
-                + "\nCtrl+click / Shift+click / Ctrl+Space select several  ·  Ctrl+A all  ·  Ctrl+M minimise  ·  Ctrl+E preview  ·  Esc clears the search, then closes";
+                + "\nCtrl+click / Shift+click / Ctrl+Space select several, then Del / Ctrl+M" + (Monitors > 1 ? " / Shift+arrows" : "") + " act on all of them  ·  Ctrl+Shift+Space all of the app  ·  Ctrl+A all\nCtrl+M minimise  ·  Ctrl+E preview  ·  Esc clears the search, then closes";
             FillClosed(q);
             UpdateMarkBar();
             if (thumbs != null) thumbs.HideAllBut(new HashSet<IntPtr>(Shown.Select(w => w.Handle)));
@@ -619,8 +628,7 @@ namespace HallowSwitch
                     if (Monitors > 1 && MoveToDisplay != null && !(tt.W.IsGame || (IsGame != null && IsGame(tt.W)))) { var mv = new MenuItem { Header = "Move to the next display", InputGestureText = "Shift+→" }; mv.Click += (o, a) => MoveWin(tt.W, KeyAction.Right); m.Items.Add(mv); }
                     // 1.5: select several; reorder a pin; always / never a game (by exe name)
                     m.Items.Add(new Separator());
-                    var mk = new MenuItem { Header = IsMarked(tt.W) ? "Unselect" : "Select (for closing or minimising several)", InputGestureText = "Ctrl+click" }; mk.Click += (o, a) => ToggleMark(tt.W); m.Items.Add(mk);
-                    if (Marked.Count > 0) { var mm = new MenuItem { Header = "Minimise the " + Marked.Count + " selected", InputGestureText = "Ctrl+M" }; mm.Click += (o, a) => MinimizeMarked(); m.Items.Add(mm); }
+                    foreach (var mi in MarkMenu(tt.W)) m.Items.Add(mi);   // 1.6: and what can be done with the marked ones
                     if (tt.W.Pinned && PinsReordered != null)
                     {
                         var up = new MenuItem { Header = "Move pin earlier", InputGestureText = "Ctrl+Shift+←" }; up.Click += (o, a) => MovePinned(tt.W, -1); m.Items.Add(up);
@@ -717,7 +725,44 @@ namespace HallowSwitch
             markBar.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (!confirming) statusBar.Visibility = n > 0 ? Visibility.Collapsed : Visibility.Visible;
             int hidden = Marks.Count - n;
+            mkMove.Visibility = Monitors > 1 && MoveWindows != null ? Visibility.Visible : Visibility.Collapsed;
+            markHint.Text = MarkHint();
             markText.Text = (n == 1 ? "1 window selected" : n + " windows selected") + (hidden > 0 ? "  ·  " + hidden + " more outside the search" : "");
+        }
+        // 1.6: what the keys do with the marked windows (the compact list is narrow: the buttons say the rest)
+        public string MarkHint()
+        {
+            bool move = Monitors > 1 && MoveWindows != null;
+            if (!Thumbnails && move) return "Shift+arrows pick the display";
+            return "Del close  ·  Ctrl+M minimise" + (move ? "  ·  Shift+arrows move" : "") + (Thumbnails ? "  ·  Esc unmark" : "");
+        }
+        // 1.6: every shown window of w's app marked; all of them marked already = unmarked again. -> how many are marked now
+        public int MarkApp(Win w)
+        {
+            if (w == null || confirming) return 0;
+            var app = AppMarks.Of(Shown, w);
+            bool off = app.All(x => Marks.Contains(x.Handle));
+            foreach (var x in app) if (off) Marks.Toggle(x.Handle); else Marks.Add(x.Handle);
+            Marks.Anchor = w.Handle;
+            int i = Shown.IndexOf(w); if (i >= 0) sel = i;
+            Highlight(); UpdateMarkBar();
+            return off ? 0 : app.Count;
+        }
+        // 1.6: the right-click menu's part about marking, and what can be done with the marked windows
+        public List<MenuItem> MarkMenu(Win w)
+        {
+            var r = new List<MenuItem>();
+            Action<string, string, Action> add = (text, keys, act) => { var mi = new MenuItem { Header = text, InputGestureText = keys }; mi.Click += (o, a) => act(); r.Add(mi); };
+            add(IsMarked(w) ? "Unselect" : "Select (to close, minimise" + (Monitors > 1 ? " or move" : "") + " several)", "Ctrl+click", () => ToggleMark(w));
+            var app = AppMarks.Of(Shown, w);
+            if (app.Count > 1) add((app.All(IsMarked) ? "Unselect" : "Select") + " all " + app.Count + " " + Short(SameApp.Label(w), 28) + " windows", "Ctrl+Shift+Space", () => MarkApp(w));
+            var marked = Marked; if (marked.Count == 0) return r;
+            var them = marked.Count == 1 ? "the selected window" : "the " + marked.Count + " selected";
+            bool any = Batch.Plan(marked, IsGame).Windows.Count > 0;   // only games: just the one-window close, which asks
+            if (any || marked.Count == 1) add("Close " + them, "Del", () => AskCloseMarked());
+            if (any) add("Minimise " + them, "Ctrl+M", () => MinimizeMarked());
+            if (any && Monitors > 1 && MoveWindows != null) add("Move " + them + " to the next display", "Shift+\u2192", () => MoveMarked(KeyAction.Right));
+            return r;
         }
         // Del / Alt+Q with windows marked: one question for all of them (games are left out), then a normal WM_CLOSE to each
         public string AskCloseMarked()
@@ -901,14 +946,33 @@ namespace HallowSwitch
         }
 
         // 1.4: Shift+arrows - move the selected window to the display that way (same relative place and size; maximized stays so)
-        public string MoveSelected(KeyAction dir) { return MoveWin(SelectedWin, dir); }
+        // 1.6: with windows marked, all of them
+        public string MoveSelected(KeyAction dir) { return Marked.Count > 0 && MoveWindows != null ? MoveMarked(dir) : MoveWin(SelectedWin, dir); }
+        // 1.6: the marked windows, each one display that way. They stay marked, so the arrows can move them on; so does the selection.
+        public string MoveMarked(KeyAction dir)
+        {
+            var list = Marked;
+            if (list.Count == 0 || MoveWindows == null || confirming) return null;
+            holdUntil = DateTime.UtcNow.AddMilliseconds(700);
+            var keep = SelectedWin;
+            var msg = MoveWindows(list, dir);
+            holdUntil = DateTime.UtcNow.AddMilliseconds(700);   // several can take a moment
+            AfterMove(msg, keep);
+            return msg;
+        }
         public string MoveWin(Win w, KeyAction dir)
         {
             if (w == null || MoveToDisplay == null || confirming) return null;
             holdUntil = DateTime.UtcNow.AddMilliseconds(700);   // a maximized window can take the focus for a moment
             var msg = MoveToDisplay(w, dir);
+            AfterMove(msg, w);
+            return msg;
+        }
+        // the list again (its displays changed), the same window selected, the keyboard back in the search box
+        void AfterMove(string msg, Win keep)
+        {
             LastNote = msg;
-            var keep = w; Apply(false);
+            Apply(false);
             int i = Shown.IndexOf(keep); if (i >= 0) { sel = i; Highlight(); }
             if (IsVisible && !hiding && Mode == "hotkey")
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -917,7 +981,6 @@ namespace HallowSwitch
                     try { Activate(); Native.SetForegroundWindow(new WindowInteropHelper(this).Handle); } catch { }
                     box.Focus(); Keyboard.Focus(box);
                 }), DispatcherPriority.Background);
-            return msg;
         }
         void DoClose(Win w)
         {
@@ -963,14 +1026,14 @@ namespace HallowSwitch
                 case Key.Back:
                     if (box.Text.Length == 0 && SameAppName != null && FullList != null) { handled = true; Widen(FullList()); }
                     return handled;
-                case Key.Space: if (ctrl) { handled = true; ToggleMark(SelectedWin); } return handled;   // 1.5: mark / unmark the selected one
+                case Key.Space: if (ctrl) { handled = true; if (shift) MarkApp(SelectedWin); else ToggleMark(SelectedWin); } return handled;   // 1.5: mark / unmark the selected one (1.6: + Shift: all of its app)
                 case Key.A: if (ctrl && (shift || box.Text.Length == 0)) { handled = true; MarkAll(); } return handled;   // with text: Ctrl+A selects the text, as usual
                 case Key.M: if (ctrl && !shift) { handled = true; MinimizeMarked(); } return handled;
                 case Key.E: if (ctrl && !shift) { handled = true; TogglePreview(); } return handled;
                 case Key.Q: if ((ctrl || (mods & ModifierKeys.Alt) != 0) && !shift) { handled = true; CloseSelected(); } return handled;   // Alt+Q / Ctrl+Q (plain Q types)
                 case Key.Enter: handled = true; Commit(); return handled;
                 case Key.Tab: handled = true; Move(shift ? -1 : 1); return handled;
-                // 1.4: Shift+arrows move the selected window to another display (with one display they move along, as before)
+                // 1.4: Shift+arrows move the selected window (1.6: or the marked ones) to another display (with one display they move along, as before)
                 case Key.Left: handled = true; if (ctrl && shift) MovePinnedSelected(-1); else if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Left); else MoveGrid(KeyAction.Left); return handled;
                 case Key.Right: handled = true; if (ctrl && shift) MovePinnedSelected(1); else if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Right); else MoveGrid(KeyAction.Right); return handled;
                 case Key.Up: handled = true; if (ctrl && shift) MovePinnedSelected(-1); else if (shift && !ctrl && Monitors > 1) MoveSelected(KeyAction.Up); else MoveGrid(KeyAction.Up); return handled;

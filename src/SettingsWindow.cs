@@ -208,7 +208,7 @@ namespace HallowSwitch
             li.Children.Add(Ui.Small("Same rules as Windows' Alt+Tab: visible app windows, no tool windows or pop-up helpers, one entry per app window, and windows on other desktops left out unless you turn them on."));
             var moreKeys = Ui.Small("In the switcher, Shift+Delete closes every window of the selected app (it asks first - never for a game or a Hallow app, and each window just gets a normal close). " + (c.MonitorCount > 1 ? "Shift+arrows move the selected window to another display." : "With more than one display, Shift+arrows move the selected window to another one."));   // 1.4
             moreKeys.Margin = new Thickness(0, 8, 0, 0); li.Children.Add(moreKeys);
-            var several = Ui.Small("Ctrl+click or Shift+click (or Ctrl+Space) selects several windows: Delete closes them after one question and Ctrl+M minimises them - games are always left out. Alt+Q closes too, like Cmd+Q on a Mac. Typing searches titles and apps, the matching letters light up, and Esc clears the search before it closes the switcher.");   // 1.5
+            var several = Ui.Small("Ctrl+click or Shift+click (or Ctrl+Space) selects several windows: Delete closes them after one question and Ctrl+M minimises them, and with more than one display Shift+arrows move them all - games are always left out. Ctrl+Shift+Space selects every window of the selected app. Alt+Q closes too, like Cmd+Q on a Mac. Typing searches titles and apps, the matching letters light up, and Esc clears the search before it closes the switcher.");   // 1.5
             several.Margin = new Thickness(0, 6, 0, 0); li.Children.Add(several);
             page.Children.Add(Ui.Card(li));
 

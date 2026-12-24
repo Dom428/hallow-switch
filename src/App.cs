@@ -22,14 +22,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyProduct("Hallow Switch")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A better Alt+Tab: live thumbnails, type to search, most recently used first")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace HallowSwitch
 {
     public static class Program
     {
-        public const string Version = "1.5";
+        public const string Version = "1.6";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -475,6 +475,7 @@ namespace HallowSwitch
                 // 1.5
                 Preview = S.Preview, FullList = () => CurrentList(null), MinimizeWindows = MinimizeMany, CloseMarkedWindows = l => CloseMany(l),
                 PinsReordered = ReorderPins, SetGameRule = SetGameRule, GameRuleOf = RuleOf,
+                MoveWindows = MoveMany,   // 1.6
             };
             p.PreviewChanged = on => { S.Preview = on; S.Save(); WriteStatus(false); };
             p.Note = msg => Flash("circle-info", msg, 3.5);
@@ -597,6 +598,16 @@ namespace HallowSwitch
             if (!Actions.SetPlace(w.Handle, plan.Place)) return "Windows didn't let Hallow Switch move that window (it may be running as administrator).";
             w.Monitor = plan.To; DisplayMoves++; WriteStatus(false);
             return "Moved to " + Grouping.MonitorName(plan.To, mons.Count);
+        }
+        // 1.6: Shift+arrows with several windows marked - each one display that way, by the same maths; what can't be moved is skipped
+        public int BatchMoves;   // a count for status.json
+        public string MoveMany(List<Win> windows, KeyAction dir)
+        {
+            var r = BatchMove.Run(Actions, windows, IsGameWindow, dir);
+            if (r.Moved.Count > 0) { DisplayMoves += r.Moved.Count; BatchMoves++; WriteStatus(false); }
+            var msg = r.Message();
+            Flash(r.Moved.Count > 0 ? "check" : "circle-info", msg, r.Skipped.Count > 0 ? 3.5 : 2.5);
+            return msg;
         }
         public string SameAppHotkeyActive { get { return hotkeys == null ? (Paths.TestMode || !S.SameAppKey ? "" : "Alt+Shift+`") : hotkeys.SameAppActive; } }
         public string SameAppHotkeyProblem { get { return hotkeys == null ? null : hotkeys.SameAppProblem; } }
@@ -758,12 +769,13 @@ namespace HallowSwitch
                 { "hiddenApps", S.HiddenApps.Count }, { "pinnedApps", S.PinnedApps.Count },   // 1.3: counts only
                 { "sameAppHotkey", SameAppHotkeyActive }, { "sameAppOpens", SameAppOpens }, { "appCloses", AppCloses }, { "displayMoves", DisplayMoves },   // 1.4: counts only
                 { "preview", S.Preview }, { "neverGames", S.NeverGames.Count }, { "alwaysGames", S.AlwaysGames.Count }, { "batchCloses", BatchCloses }, { "minimizes", Minimizes }, { "pinMoves", PinMoves },   // 1.5: counts only
+                { "batchMoves", BatchMoves },   // 1.6: a count only
                 { "trayHosted", hostedByHub }, { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)
         {
             if (SnapMode) return;
-            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count + "|" + SameAppHotkeyActive + "|" + SameAppOpens + "|" + AppCloses + "|" + DisplayMoves + "|" + S.Preview + S.NeverGames.Count + "|" + S.AlwaysGames.Count + "|" + BatchCloses + "|" + Minimizes + "|" + PinMoves;
+            var key = WindowCount + "|" + Source.MonitorCount + "|" + Switches + "|" + Closes + "|" + HotkeyActive + HotkeyFallback + S.ReplaceAltTab + (Hook != null && Hook.Installed) + gameRunning + antiCheat + hookGaveUp + S.GroupByMonitor + S.Thumbnails + hostedByHub + Look.IsLight + exiting + S.GroupByApp + "|" + Pins.Count + "|" + Closed.Count + "|" + Reopens + "|" + S.HiddenApps.Count + "|" + S.PinnedApps.Count + "|" + SameAppHotkeyActive + "|" + SameAppOpens + "|" + AppCloses + "|" + DisplayMoves + "|" + S.Preview + S.NeverGames.Count + "|" + S.AlwaysGames.Count + "|" + BatchCloses + "|" + Minimizes + "|" + PinMoves + "|" + BatchMoves;
             if (!force && key == lastStatus) return; lastStatus = key;
             if (statusSoon == null) { statusSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) }; statusSoon.Tick += (s, e) => { statusSoon.Stop(); var json = StatusJson(); new Thread(() => Family.WriteStatus(json)) { IsBackground = true }.Start(); }; }
             statusSoon.Stop(); statusSoon.Start();

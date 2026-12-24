@@ -1,4 +1,11 @@
-HALLOW SWITCH 1.5 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.6 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.6
+- Move several windows at once: select them (Ctrl+click, Shift+click, Ctrl+Space), then Shift+arrows move all of them to the
+  display that way. Games are never moved; a window that can't be moved is skipped and one line says how many.
+- The bar for selected windows shows the keys (close, minimise, move) and has a Move all button; right-click has them too.
+- Ctrl+Shift+Space selects every window of the selected app (again: unselects them).
+- Switches, tabs and option buttons work for screen readers and other accessibility tools.
 
 WHAT'S NEW IN 1.5
 - A larger live preview of the selected window beside the grid (above it on a narrower screen). Ctrl+E turns it on / off.
