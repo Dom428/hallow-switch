@@ -55,7 +55,7 @@ namespace HallowSwitch
         public Func<Win, KeyAction, string> MoveToDisplay;   // -> what happened (the controller shows it)
         public Action<string> Note;                 // a refusal ("looks like a game") - shown by the controller
         public string LastNote;                     // tests
-        readonly Border appChip = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+        readonly Border appChip = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
         Action confirmYes; public string ConfirmText { get; private set; }
         DateTime holdUntil = DateTime.MinValue;     // a move to another display can take the focus for a moment - don't hide then
         IntPtr shownFront;
@@ -71,7 +71,7 @@ namespace HallowSwitch
         public Func<Win, GameRule> GameRuleOf;
         public readonly Marks Marks = new Marks();
         PreviewPlace previewAt = PreviewPlace.Off; double previewW, lastWorkW, lastWorkH;
-        readonly Border previewPanel = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 14) };
+        readonly Border previewPanel = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 12, 14, 14) };
         readonly DockPanel previewDock = new DockPanel();
         readonly StackPanel previewHead = new StackPanel();
         readonly TextBlock previewTitle = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -86,7 +86,7 @@ namespace HallowSwitch
         public double PreviewWidth { get { return previewW; } }
         public string PreviewTitleText { get { return previewTitle.Text; } }
         public string PreviewSubText { get { return previewSub.Text; } }
-        readonly Border markBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 3, 4, 3), Margin = new Thickness(Pad, 4, Pad, 10) };
+        readonly Border markBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 4, 3), Margin = new Thickness(Pad, 4, Pad, 10) };
         readonly TextBlock markText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock markHint = new TextBlock { FontSize = 11.5, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };   // 1.6
         Button mkMove;
@@ -104,7 +104,7 @@ namespace HallowSwitch
         readonly DockPanel statusBar = new DockPanel { LastChildFill = true, Margin = new Thickness(Pad, 8, Pad, 10) };
         readonly TextBlock countText = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock hintText = new TextBlock { FontSize = 11.5, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right };
-        readonly Border confirmBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 10, 8), Margin = new Thickness(Pad, 4, Pad, 10) };
+        readonly Border confirmBar = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 10, 8), Margin = new Thickness(Pad, 4, Pad, 10) };
 
         List<Win> all = new List<Win>();
         public List<Win> Shown = new List<Win>();     // display order (after search and grouping)
@@ -407,7 +407,7 @@ namespace HallowSwitch
                     else ic = Icons.Make(g.Monitor == -2 ? "thumbtack" : g.Monitor == -1 ? "window-maximize" : "display", 12, Ui.Res("Muted"));
                     ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center;
                     head.Children.Add(ic);
-                    head.Children.Add(new TextBlock { Text = g.Name + "  ·  " + g.Items.Count + (g.Items.Count == 1 ? " window" : " windows"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Pal.B("#A98BE0"), VerticalAlignment = VerticalAlignment.Center });
+                    head.Children.Add(new TextBlock { Text = g.Name + "  ·  " + g.Items.Count + (g.Items.Count == 1 ? " window" : " windows"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Muted"), VerticalAlignment = VerticalAlignment.Center });
                     groupsPanel.Children.Add(head);
                 }
                 var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -448,7 +448,7 @@ namespace HallowSwitch
             foreach (var c in ClosedShown)
             {
                 var item = c;
-                var row = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 4, 4, 4), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Start " + (c.AppName.Length > 0 ? c.AppName : "the app") + " again (Ctrl+Shift+T for the newest) - the window's contents can't come back" };
+                var row = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 4, 4, 4), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Start " + (c.AppName.Length > 0 ? c.AppName : "the app") + " again (Ctrl+Shift+T for the newest) - the window's contents can't come back" };
                 var d = new DockPanel();
                 var open = Ui.Ghost("Open app", null, () => DoReopen(item)); open.Focusable = false; open.Padding = new Thickness(10, 3, 10, 3);
                 DockPanel.SetDock(open, Dock.Right); d.Children.Add(open);
@@ -550,8 +550,8 @@ namespace HallowSwitch
                 DockPanel.SetDock(t.Mark, Dock.Left); head.Children.Add(t.Mark);
                 DockPanel.SetDock(iconEl, Dock.Left); head.Children.Add(iconEl);
                 DockPanel.SetDock(t.Badge, Dock.Right); head.Children.Add(t.Badge);
-                if (w.Pinned) { var pn = Icons.Make("thumbtack", 12, Accent.Brush); pn.Margin = new Thickness(6, 0, 0, 0); pn.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)pn).ToolTip = "Pinned to the top (Ctrl+P unpins)"; DockPanel.SetDock(pn, Dock.Right); head.Children.Add(pn); }   // 1.2
-                if (w.IsGame) { var gp = Icons.Make("gamepad", 13, Accent.Brush); gp.Margin = new Thickness(6, 0, 0, 0); gp.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)gp).ToolTip = "A game - Delete asks before closing it"; DockPanel.SetDock(gp, Dock.Right); head.Children.Add(gp); }
+                if (w.Pinned) { var pn = Icons.Make("thumbtack", 12, Ui.Res("Muted")); pn.Margin = new Thickness(6, 0, 0, 0); pn.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)pn).ToolTip = "Pinned to the top (Ctrl+P unpins)"; DockPanel.SetDock(pn, Dock.Right); head.Children.Add(pn); }   // 1.2
+                if (w.IsGame) { var gp = Icons.Make("gamepad", 13, Ui.Res("Muted")); gp.Margin = new Thickness(6, 0, 0, 0); gp.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)gp).ToolTip = "A game - Delete asks before closing it"; DockPanel.SetDock(gp, Dock.Right); head.Children.Add(gp); }
                 if (w.OtherDesktop) { var od = Icons.Make("layer-group", 12, Ui.Res("Muted")); od.Margin = new Thickness(6, 0, 0, 0); od.VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)od).ToolTip = "On another virtual desktop"; DockPanel.SetDock(od, Dock.Right); head.Children.Add(od); }
                 head.Children.Add(t.Title);
 
@@ -573,7 +573,7 @@ namespace HallowSwitch
                     }
                     t.Box = new Border { Background = Ui.Res("Bg"), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 6, 0, 0), ClipToBounds = true, Child = inner };
                     var dock = new DockPanel(); DockPanel.SetDock(head, Dock.Top); dock.Children.Add(head); dock.Children.Add(t.Box);
-                    t.Root = new Border { Width = TileW, Height = TileH, Margin = new Thickness(Gap / 2), Padding = new Thickness(8, 7, 8, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2), Child = dock, Cursor = Cursors.Hand };
+                    t.Root = new Border { Width = TileW, Height = TileH, Margin = new Thickness(Gap / 2), Padding = new Thickness(8, 7, 8, 8), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), Child = dock, Cursor = Cursors.Hand };
                 }
                 else
                 {
@@ -582,7 +582,7 @@ namespace HallowSwitch
                     t.AppLine = app;
                     var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; stack.Children.Add(head); if (app.Text.Length > 0) stack.Children.Add(app);
                     head.Height = 20;
-                    t.Root = new Border { Width = 560, Height = RowH, Margin = new Thickness(Gap / 2, 2, Gap / 2, 2), Padding = new Thickness(10, 3, 10, 3), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), Child = stack, Cursor = Cursors.Hand };
+                    t.Root = new Border { Width = 560, Height = RowH, Margin = new Thickness(Gap / 2, 2, Gap / 2, 2), Padding = new Thickness(10, 3, 10, 3), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Child = stack, Cursor = Cursors.Hand };
                 }
                 var tt = t;
                 // 1.5: Ctrl+click marks one more, Shift+click a range; a pinned window can be dragged onto another pinned one

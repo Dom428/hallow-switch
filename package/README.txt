@@ -1,4 +1,7 @@
-HALLOW SWITCH 1.6 - a better Alt+Tab for Windows 11
+HALLOW SWITCH 1.7 - a better Alt+Tab for Windows 11
+
+WHAT'S NEW IN 1.7
+- A new look: neutral black or clean white and rounder corners, in the switcher and in Settings. Same keys, same speed.
 
 WHAT'S NEW IN 1.6
 - Move several windows at once: select them (Ctrl+click, Shift+click, Ctrl+Space), then Shift+arrows move all of them to the

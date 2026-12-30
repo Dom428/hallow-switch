@@ -11,7 +11,7 @@ namespace HallowSwitch
     public class SettingsWindow : Window
     {
         readonly Controller c;
-        readonly StackPanel page = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+        readonly StackPanel page = new StackPanel { Margin = new Thickness(24, 18, 24, 18) };
         bool recording; TextBlock recordText;
         public bool ForReal = true;   // --snap closes it for good
 
@@ -48,7 +48,7 @@ namespace HallowSwitch
             for (int i = 0; i < apps.Count; i++)
             {
                 int at = i; var exe = apps[i];
-                var row = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(0, 0, 0, 0), Background = Brushes.Transparent };
+                var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(0, 0, 0, 0), Background = Brushes.Transparent };
                 var d = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
                 var un = Ui.Ghost("Unpin", "Its windows go back to the recently-used order", () => { c.UnpinApp(exe); Build(); }); DockPanel.SetDock(un, Dock.Right); d.Children.Add(un);
                 var dn = Ui.Ghost("↓", "Later", () => { c.MovePinnedApp(at, at + 1); Build(); }); dn.IsEnabled = at < apps.Count - 1; dn.Padding = new Thickness(9, 6, 9, 6); DockPanel.SetDock(dn, Dock.Right); d.Children.Add(dn);
@@ -136,8 +136,6 @@ namespace HallowSwitch
             var s = c.S;
             // ---- header
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-            var logo = Icons.Make("window-restore", 26, Accent.Brush); logo.Margin = new Thickness(0, 0, 12, 0); logo.VerticalAlignment = VerticalAlignment.Center;
-            head.Children.Add(logo);
             var ht = new StackPanel();
             ht.Children.Add(new TextBlock { Text = "Hallow Switch", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") });
             ht.Children.Add(Ui.Small("A better Alt+Tab: live thumbnails, type to search, most recently used first. " + c.WindowCount + " windows open now" + (c.MonitorCount > 1 ? " on " + c.MonitorCount + " displays." : ".")));
@@ -148,7 +146,7 @@ namespace HallowSwitch
             var hk = new StackPanel();
             hk.Children.Add(Ui.Label("OPEN THE SWITCHER"));
             var keyLine = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var keyChip = new Border { Background = Ui.Res("PanelHi"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 12, 6), VerticalAlignment = VerticalAlignment.Center };
+            var keyChip = new Border { Background = Ui.Res("PanelHi"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 5, 12, 6), VerticalAlignment = VerticalAlignment.Center };
             recordText = new TextBlock { Text = string.IsNullOrEmpty(c.HotkeyActive) ? "No hotkey" : c.HotkeyActive, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text") };
             keyChip.Child = recordText;
             keyLine.Children.Add(keyChip);
@@ -178,7 +176,7 @@ namespace HallowSwitch
             var dot = Icons.Make(st[0], 12, st[0] == "check" ? Pal.B("#6ED28C") : st[0] == "pause" ? Pal.B("#E0A030") : Ui.Res("Muted")); dot.Margin = new Thickness(0, 0, 7, 0); dot.VerticalAlignment = VerticalAlignment.Center;
             stLine.Children.Add(dot); stLine.Children.Add(new TextBlock { Text = st[1], FontSize = 11.5, Foreground = Ui.Res("Muted"), TextWrapping = TextWrapping.Wrap, MaxWidth = 600 });
             at.Children.Add(stLine);
-            var why = new Border { Background = Ui.Res("Bg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 12) };
+            var why = new Border { Background = Ui.Res("Bg"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 12) };
             var wsp = new StackPanel();
             var wh = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
             var shield = Icons.Make("shield-halved", 13, Ui.Res("Muted")); shield.Margin = new Thickness(0, 0, 8, 0); shield.VerticalAlignment = VerticalAlignment.Center;

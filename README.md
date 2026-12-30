@@ -4,6 +4,11 @@ A better Alt+Tab for Windows 11: every open window with a **live thumbnail**, it
 (fuzzy), most recently used first, optionally **grouped by monitor**. Opens on **Alt+`** (the key under Esc). Taking over Alt+Tab
 itself is possible but **opt-in** - see below for why. Part of the Hallow family; runs as you - no admin, no driver, no service.
 
+## What's new in 1.7
+
+- **A new look**: neutral black or clean white and rounder corners, in the switcher and in Settings. The accent colour marks only the
+  selected window and the letters your search matched. Nothing else changed: the same keys, the same speed (no added effects).
+
 ## What's new in 1.6
 
 - **Move several windows at once**: with windows marked (Ctrl+click, Shift+click, Ctrl+Space, Ctrl+A), **Shift+arrows** move **all
